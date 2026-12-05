@@ -169,6 +169,15 @@ struct HardwareInfo {
             if (m.mode == mode) return m.works;
         return false;
     }
+    // a graphics card's encoder that didn't start: why (from FFmpeg), else empty
+    std::string why(const std::string& family, const std::string& mode) const
+    {
+        auto it = modes.find(family);
+        if (it == modes.end()) return std::string();
+        for (const EncoderMode& m : it->second)
+            if (m.mode == mode) return m.why;
+        return std::string();
+    }
     bool present(const std::string& family, const std::string& mode) const
     {
         auto it = modes.find(family);

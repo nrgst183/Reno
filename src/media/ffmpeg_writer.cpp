@@ -7,6 +7,8 @@
 #include <mutex>
 #include <sstream>
 #include <climits>
+#include <cstdarg>
+#include <cstdio>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -1742,6 +1744,44 @@ bool FFWriter::finish(std::string* error)
     return !failed_;
 }
 
+// What an encoder tried by videoEncoderModes says while it fails to start (FFmpeg's log lines for that encoder; the
+// rest go on to FFmpeg's usual log).
+const AVCodecContext* gTried = nullptr;
+std::string gTriedSays;
+void logWhileTrying(void* avcl, int level, const char* fmt, va_list vl)
+{
+    if (avcl && avcl == gTried && level <= AV_LOG_ERROR) {
+        char line[1024];
+        va_list copy;
+        va_copy(copy, vl);
+        std::vsnprintf(line, sizeof line, fmt, copy);
+        va_end(copy);
+        gTriedSays += line;
+    }
+    av_log_default_callback(avcl, level, fmt, vl);
+}
+
+// FFmpeg's reasons, shortened for the Render As dialog
+std::string whyNotStarted(const std::string& said)
+{
+    const std::string driver = "minimum required Nvidia driver for nvenc is ";
+    const size_t d = said.find(driver);
+    if (d != std::string::npos) {
+        std::string v = said.substr(d + driver.size());
+        v = v.substr(0, v.find_first_of(" \r\n"));
+        return "needs NVIDIA driver " + v + " or newer";
+    }
+    if (said.find("No capable devices") != std::string::npos || said.find("Cannot load nvcuda") != std::string::npos ||
+        said.find("Cannot load nvEncodeAPI") != std::string::npos)
+        return "no NVIDIA graphics card";
+    if (said.find("MFX session") != std::string::npos) return "no Intel graphics encoder found";
+    std::string last;
+    std::istringstream in(said);
+    for (std::string l; std::getline(in, l);)
+        if (!l.empty()) last = l;
+    return last.empty() ? std::string("does not start on this computer") : last;
+}
+
 }  // namespace
 
 std::vector<EncoderMode> videoEncoderModes(const std::string& family, bool probe)
@@ -1750,7 +1790,7 @@ std::vector<EncoderMode> videoEncoderModes(const std::string& family, bool probe
     const FamilyEncoders* f = familyOf(family);
     if (!f) return out;
     static std::mutex mutex;
-    static std::map<std::string, bool> started;
+    static std::map<std::string, std::pair<bool, std::string>> started;
     auto add = [&](const char* mode, const char* name) {
         if (!name) return;
         EncoderMode m;
@@ -1775,11 +1815,17 @@ std::vector<EncoderMode> videoEncoderModes(const std::string& family, bool probe
                     c->framerate = av_make_q(30, 1);
                     c->bit_rate = 2000000;
                     if (codec->capabilities & AV_CODEC_CAP_EXPERIMENTAL) c->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
+                    gTried = c;
+                    gTriedSays.clear();
+                    av_log_set_callback(logWhileTrying);
                     ok = avcodec_open2(c, codec, nullptr) >= 0;
+                    av_log_set_callback(av_log_default_callback);
+                    gTried = nullptr;
                 }
-                it = started.emplace(name, ok).first;
+                it = started.emplace(name, std::make_pair(ok, ok ? std::string() : whyNotStarted(gTriedSays))).first;
             }
-            m.works = it->second;
+            m.works = it->second.first;
+            m.why = it->second.second;
         }
         out.push_back(m);
     };

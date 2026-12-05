@@ -445,7 +445,10 @@ private:
                 const bool works = hardware().works(fam, m[0]), present = hardware().present(fam, m[0]);
                 QString label = m[1];
                 if (!present) label += " (not in this FFmpeg)";
-                else if (!works) label += " (not available on this computer)";
+                else if (!works) {
+                    const std::string why = hardware().why(fam, m[0]);
+                    label += QString(" (%1)").arg(why.empty() ? QString("not available on this computer") : qs(why));
+                }
                 else have << m[1];
                 mode_->addItem(label, m[0]);
                 if (!works) {
@@ -1645,7 +1648,7 @@ private:
             text += "<br>Picture encoders in this FFmpeg:<br>";
             std::vector<EncoderMode> modes = videoEncoderModes(f->videoFamily, f->videoFamily == "h264" || f->videoFamily == "hevc");
             for (const EncoderMode& m : modes)
-                text += QString("&nbsp;&nbsp;%1: %2<br>").arg(qs(m.encoder), !m.present ? QString("not in this FFmpeg") : (f->videoFamily == "h264" || f->videoFamily == "hevc") ? (m.works ? QString("works") : QString("does not start here")) : QString("present"));
+                text += QString("&nbsp;&nbsp;%1: %2<br>").arg(qs(m.encoder), !m.present ? QString("not in this FFmpeg") : (f->videoFamily == "h264" || f->videoFamily == "hevc") ? (m.works ? QString("works") : QString("does not start here") + (m.why.empty() ? QString() : ": " + qs(m.why).toHtmlEscaped())) : QString("present"));
         }
         text += QString("<br>FFmpeg %1").arg(qs(mediaBackendVersion()).toHtmlEscaped());
         QMessageBox box(QMessageBox::Information, "About", text, QMessageBox::Ok, this);
