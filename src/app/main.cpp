@@ -10,6 +10,7 @@
 #include "../vegas/vegas.h"
 #include "../engine/engine.h"
 #include "prefsapply.h"
+#include "updater.h"
 #include <QApplication>
 #include <QFileInfo>
 #include <QTimer>
@@ -155,11 +156,13 @@ int main(int argc, char** argv)
     }
     if (!cmd.cmdModule.empty())
         reno::app::AppState::get().status("VEGAS Pro extensions (/CMDMODULE " + cmd.cmdModule + ") cannot be loaded: Reno runs VEGAS scripts, not extensions.");
+    reno::app::updater::checkAtStartup(w.get());
     const int rc = qapp.exec();
     // the window (with the playback engine, nested project effects and plug-in windows) goes now, while COM is still set
     // up: DirectX plug-ins and property pages are COM objects
     w.reset();
     reno::app::session::end();
+    reno::app::updater::installPending();   // (an update downloaded with Update Now, put in now that Reno is closing)
 #ifdef _WIN32
     OleUninitialize();
 #endif

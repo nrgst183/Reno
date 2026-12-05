@@ -2228,6 +2228,13 @@ private:
         f->addRow(check(b, "Ask before Clean Up Prerendered Video deletes the files", "prefs/confirmCleanPrerender", "confirmCleanPrerender"));
         f->addRow(check(b, "Say which plug-ins are missing when a project opens", "prefs/warnMissingPlugins", "warnMissingPlugins"));
 
+        f->addRow(heading("Updates", b));
+        {
+            QCheckBox* upd = check(b, "Check for updates when Reno starts (from Reno's releases on GitHub)", "prefs/autoUpdate", "autoUpdate");
+            upd->setToolTip("At most twice a day. A newer version is offered, never put in without asking; Help > Check for Software Updates checks now");
+            f->addRow(upd);
+        }
+
         f->addRow(heading("Plug-ins", b));
         f->addRow(new QLabel("Also look for video effects (OpenFX) in:", b));
         videoDirs_ = new FolderList(b, "videoFolders", Catalog::get().extraVideoDirs);

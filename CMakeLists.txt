@@ -117,7 +117,7 @@ if(RENO_WITH_APP AND TARGET reno_media)
   if(WIN32 AND NOT CMAKE_PREFIX_PATH AND NOT CMAKE_CROSSCOMPILING)
     set(CMAKE_PREFIX_PATH "C:/Qt/6.8.3/msvc2022_64")
   endif()
-  find_package(Qt6 COMPONENTS Widgets OPTIONAL_COMPONENTS Multimedia OpenGL)
+  find_package(Qt6 COMPONENTS Widgets OPTIONAL_COMPONENTS Multimedia OpenGL Network)
   if(Qt6_FOUND)
     # the project, the compositor and mixer, rendering; .veg reading and writing (no Qt)
     reno_sources(RENO_ENGINE_SOURCES engine vegas)
@@ -163,6 +163,11 @@ if(RENO_WITH_APP AND TARGET reno_media)
     endif()
     if(WIN32)
       target_link_libraries(reno PRIVATE dwmapi opengl32)   # the dark title bars; OpenGL
+    endif()
+    if(TARGET Qt6::Network)
+      # Help > Check for Software Updates and the check at startup (updater.cpp): Reno's GitHub releases
+      target_link_libraries(reno PRIVATE Qt6::Network)
+      target_compile_definitions(reno PRIVATE RENO_HAVE_NETWORK)
     endif()
     if(TARGET Qt6::Multimedia)
       target_link_libraries(reno PRIVATE Qt6::Multimedia)
@@ -236,8 +241,8 @@ if(RENO_WITH_APP AND TARGET reno_media)
         add_custom_command(TARGET reno POST_BUILD
           COMMAND "${WINDEPLOYQT}" $<IF:$<CONFIG:Debug>,--debug,--release> --no-translations --no-compiler-runtime
                   --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
-                  --skip-plugin-types generic,networkinformation,tls,iconengines
-                  --exclude-plugins ffmpegmediaplugin,qsvg,qico,qicns,qtga,qwbmp,qpdf,qdirect2d,qminimal,qoffscreen
+                  --skip-plugin-types generic,networkinformation,iconengines
+                  --exclude-plugins qopensslbackend,qcertonlybackend,ffmpegmediaplugin,qsvg,qico,qicns,qtga,qwbmp,qpdf,qdirect2d,qminimal,qoffscreen
                   $<TARGET_FILE:reno>
           VERBATIM)
       endif()

@@ -182,6 +182,7 @@ inline const std::map<QString, QVariant>& defaults()
         {"prefs/timelineFontPt", 0},                // the timeline's text size in points (0: Reno's)
         // ask before leaving when the project has unsaved changes (off: never ask; the auto-save keeps the project)
         {"prefs/confirmExit", true},
+        {"prefs/autoUpdate", false},                // check Reno's GitHub releases for a newer version at startup
         {"prefs/confirmCleanPrerender", false},     // ask before Clean Up Prerendered Video deletes the files
         {"prefs/confirmRemoveMedia", false},         // ask before removing media from the project
         {"prefs/warnMissingPlugins", false},         // say which plug-ins a project needs that are not installed, when it opens
