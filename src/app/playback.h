@@ -412,7 +412,6 @@ private:
     double lanesCheckedAt_ = 0;
     void renderStoppedFrame(std::unique_lock<std::mutex>& lk);
     void renderPlayingFrame(int index, std::unique_lock<std::mutex>& lk);
-    void adaptPreviewScale(double ms);
     void useRenderThreads(const Project& p);
     int workersAllowed_ = 1;
     bool wanted_ = false;
@@ -496,7 +495,6 @@ private:
     std::atomic<bool> playingNow_{false};
     std::atomic<double> lastScale_{1.0};
     double dynScale_ = 1.0;
-    int fastFrames_ = 0;
     struct Shown { double at; int64_t frame; };     // when a frame was shown while playing, and which
     std::deque<Shown> shownAt_;
     double playBegan_ = 0;
