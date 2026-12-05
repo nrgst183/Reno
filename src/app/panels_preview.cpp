@@ -636,7 +636,14 @@ public:
             size = PreviewSize::Auto;
         }
         switch (size) {
-        case PreviewSize::Auto: sz = base.scaled(QWidget::size() * devicePixelRatioF(), Qt::KeepAspectRatio); break;
+        case PreviewSize::Auto: {
+            // VEGAS 18's Preview (Auto): the largest of the project's full, half, quarter and eighth size that fits the
+            // window (measured from its screen: 480x270 of a 1920x1080 project in a 629x354 window), not the window's
+            // own size
+            const QSize fit = QWidget::size() * devicePixelRatioF();
+            for (int k = 1; k <= 4 && (sz.width() > fit.width() || sz.height() > fit.height()); k *= 2) sz = base / (k * 2);
+            break;
+        }
         case PreviewSize::Full: break;
         case PreviewSize::Half: sz = base / 2; break;
         case PreviewSize::Quarter: sz = base / 4; break;

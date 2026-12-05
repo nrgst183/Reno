@@ -459,7 +459,6 @@ void Playback::startAt(double from)
         draftShown_ = false;
         renderEst_ = std::min(renderEst_, 0.5);
         dynScale_ = 1.0;
-        fastFrames_ = 0;
     }
     playShown_ = 0;
     dueFrames_ = 0;
@@ -2417,28 +2416,6 @@ void Playback::renderStoppedFrame(std::unique_lock<std::mutex>& lk)
     });
 }
 
-// Auto preview size: frames that take longer than a frame lasts on the threads rendering them mean frames are being
-// dropped, so render smaller; a good run of quick ones, larger again (as VEGAS's Preview (Auto) does). 'ms' is how
-// long the frame just rendered took.
-void Playback::adaptPreviewScale(double ms)
-{
-    const double ar = std::max(0.25, std::fabs(clock_.rate));
-    const double period = 1000.0 * std::max(1, clock_.step) / (clock_.fps * ar);
-    const int n = renderEst_ * ar > 0.8 * std::max(1, clock_.step) / clock_.fps ? std::max(1, workers_.load()) : 1;
-    const double each = ms / n;
-    if (each > period * 1.1 && dynScale_ > 0.25) {
-        dynScale_ *= 0.5;
-        fastFrames_ = 0;
-    } else if (each < period * 0.3 && dynScale_ < 1.0) {
-        if (++fastFrames_ >= 24) {
-            dynScale_ = std::min(1.0, dynScale_ * 2.0);
-            fastFrames_ = 0;
-        }
-    } else {
-        fastFrames_ = 0;
-    }
-}
-
 // Playing: renders the next frame playing needs (or one to make ahead) and queues it to be shown at its time. Returns
 // without rendering when there is nothing to start yet (videoMutex_ held on entry and exit).
 void Playback::renderPlayingFrame(int index, std::unique_lock<std::mutex>& lk)
@@ -2491,7 +2468,6 @@ void Playback::renderPlayingFrame(int index, std::unique_lock<std::mutex>& lk)
         noteRenderTime(ms / 1000.0, late, stoppedEarly);
         // and its segment's average: a frame that came too late still says how long that clip's frames take
         noteSegmentTime(p->frameTime(frame), ms / 1000.0);
-        if (autoSize_ && !cancel->load()) adaptPreviewScale(ms);
     }
     if (gen != playGen_ || cancel->load() || image.isNull()) {
         if (cancel->load()) ++diag_.late;
