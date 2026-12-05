@@ -51,6 +51,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
+#include "updater.h"
 #include <cmath>
 #include <map>
 #include <set>
@@ -1746,7 +1747,7 @@ static void addPlaybackOptions(MainWindow* w, QMenu* options)
     options->insertAction(keyboard, ttb);
 }
 
-// Help: MAGIX's online pages and services, greyed.
+// Help: MAGIX's online pages and services, greyed; Check for Software Updates looks at Reno's GitHub releases.
 static void addOnlineHelpCommands(MainWindow* w, QMenu* help)
 {
     if (!help) return;
@@ -1761,7 +1762,8 @@ static void addOnlineHelpCommands(MainWindow* w, QMenu* help)
     }
     for (QAction* a : online) help->insertAction(after, a);
     help->insertSeparator(after);
-    for (QAction* a : {unavailable(w, "checkUpdates", "Check for Software &Updates...", "Reno has no update service"),
+    for (QAction* a : {command(w, "checkUpdates", "Check for Software &Updates...", "Looks for a newer Reno on GitHub",
+                               [w] { updater::checkNow(w); }),
                        unavailable(w, "checkDrivers", "Check for &Driver Updates...", "Reno has no update service"),
                        unavailable(w, "checkNews", "Check for News...", "MAGIX's news service"),
                        unavailable(w, "deactivate", "Deactivate the Software on this PC...", "Reno needs no activation"),

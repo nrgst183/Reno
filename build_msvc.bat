@@ -63,7 +63,7 @@ for %%f in (reno.exe reno_cli.exe reno_vst32.exe mediatest.exe) do copy /Y "%BDI
 rem Qt's DLLs and plug-ins (without Qt's FFmpeg backend; Reno's own FFmpeg is copied below)
 rem and without what Reno never uses: the software OpenGL fallback, Direct3D shader compilers, SVG and PDF, network
 rem and touch plug-ins, and the image formats it does not read (the color-match picker reads png jpg bmp tif gif webp)
-"%QTDIR%\bin\windeployqt.exe" --release --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation,tls,iconengines --exclude-plugins ffmpegmediaplugin,qsvg,qico,qicns,qtga,qwbmp,qpdf,qdirect2d,qminimal,qoffscreen %OUTDIR%\reno.exe >> "%LOG%" 2>&1
+"%QTDIR%\bin\windeployqt.exe" --release --no-translations --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types generic,networkinformation,iconengines --exclude-plugins qopensslbackend,qcertonlybackend,ffmpegmediaplugin,qsvg,qico,qicns,qtga,qwbmp,qpdf,qdirect2d,qminimal,qoffscreen %OUTDIR%\reno.exe >> "%LOG%" 2>&1
 rem (leftovers of an earlier, fuller deployment into the same folder)
 for %%d in (iconengines generic networkinformation tls) do if exist "%OUTDIR%\%%d" rmdir /s /q "%OUTDIR%\%%d"
 for %%f in (Qt6Svg Qt6Pdf Qt6OpenGLWidgets opengl32sw D3Dcompiler_47 dxcompiler dxil avdevice-* avfilter-* postproc-*) do del /q "%OUTDIR%\%%f*.dll" 2>nul
