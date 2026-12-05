@@ -231,6 +231,7 @@ struct EncoderMode {
     std::string encoder;                // the FFmpeg encoder's name, e.g. "h264_nvenc"
     bool present = false;               // this FFmpeg has it
     bool works = false;                 // it starts: a software encoder if present; the others only when 'probe' was asked for (tried on a small frame)
+    std::string why;                    // tried and it didn't start: why, in a few words (e.g. "needs NVIDIA driver 570.0 or newer")
 };
 std::vector<EncoderMode> videoEncoderModes(const std::string& family, bool probe);
 
