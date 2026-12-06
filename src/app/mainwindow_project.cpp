@@ -18,6 +18,7 @@
 #include "keyboard.h"
 #include "trackdefaults.h"
 #include "smalldialogs.h"
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QCloseEvent>
 #include <QDialog>
@@ -101,6 +102,8 @@ void dropPrerenders(Playback* pb)
 // Opens a project. A VEGAS project (.veg) opens as it is and Save writes back to it. Older .reno files open too.
 bool MainWindow::openProject(const QString& path)
 {
+    QElapsedTimer took;    // for the status bar's "Complete: 00:00:02", as VEGAS shows after opening
+    took.start();
     playback_->pause();
     AppState& app = AppState::get();
     std::string err;
@@ -145,10 +148,12 @@ bool MainWindow::openProject(const QString& path)
     }
     rememberProject(path);
     timeline_->zoomToFit();
+    const qint64 openSeconds = (took.elapsed() + 500) / 1000;
     // VEGAS's "could not be found in the specified location" dialog for each missing file (not in headless test runs)
     if (QGuiApplication::platformName() != "offscreen") resolveMissingMedia(this);
     const std::vector<std::string>& notes = app.openNotes();
-    app.status("Opened " + path.toStdString() + (notes.empty() ? std::string() : strfmt(" (%d things Reno shows differently from VEGAS)", (int)notes.size())));
+    // (the path is in the log book; the differences are listed in their own window)
+    app.status(strfmt("Complete: %02d:%02d:%02d", (int)(openSeconds / 3600), (int)(openSeconds / 60 % 60), (int)(openSeconds % 60)));
     if (!notes.empty())
         showLines(this, "importNotes", "Opened with Differences",
                   QString("%1 is open. Reno cannot use everything in it; what it cannot use is kept in the project and saved back "
