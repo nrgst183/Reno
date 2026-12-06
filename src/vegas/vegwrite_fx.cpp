@@ -161,6 +161,11 @@ void Writer::envelopes(OutNode& list, const Envelopes& envs, const std::vector<V
         // header: for an event's envelope, the event's start and length when the envelope last changed; they follow
         // the event where they were its own
         std::string hd = bytesOf(hc->data);
+        // a track envelope's Show flag (bit 0 of 0x40; see the reader)
+        if (trackEnv && hd.size() >= 0x44) {
+            const uint32_t flags = hc->data.u32(0x40);
+            setU32(hd, 0x40, e.visible ? (flags | 1u) : (flags & ~1u));
+        }
         if (ev) {
             if (!o) {
                 setU64(hd, 0x08, (uint64_t)toTicks(ev->start));
