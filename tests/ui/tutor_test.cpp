@@ -255,6 +255,23 @@ int main(int argc, char** argv)
               "mask: dragging while adding a point pulls out its curve handles");
         check(maskActive(*ev(V)), "mask: the open path does not stop the closed one working");
     }
+    {
+        // a middle-button drag pans the view (with the Anchor tool, on the Mask row), changing nothing
+        const QRectF a0 = view->property("area").toRectF();
+        const size_t steps = AppState::get().undoCount();
+        const QPoint c = a0.center().toPoint();
+        uitest::mousePress(view, c, Qt::MiddleButton);
+        uitest::mouseMove(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::mouseRelease(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::settle(20);
+        const QRectF a1 = view->property("area").toRectF();
+        check(std::fabs(a1.left() - a0.left() - 40) < 1.5 && std::fabs(a1.top() - a0.top() - 25) < 1.5 && AppState::get().undoCount() == steps,
+              "mask: a middle-button drag pans the view (with the Anchor tool, on the Mask row)", num(a1.left() - a0.left()) + ", " + num(a1.top() - a0.top()));
+        uitest::mousePress(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::mouseMove(view, c, Qt::MiddleButton);
+        uitest::mouseRelease(view, c, Qt::MiddleButton);
+        uitest::settle(20);
+    }
     click(view, at(view, 0.1, 0.1));
     {
         const std::vector<MaskPath> ps = pathsAt(V, 0);

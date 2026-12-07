@@ -3989,6 +3989,7 @@ private:
     bool maskPress(QMouseEvent* e)
     {
         if (row_ != MaskRow) return false;
+        if (e->button() == Qt::MiddleButton) return false;     // the view's own: a middle drag pans it
         const Event* ev = theEvent();
         if (!ev) return true;
         const QPointF at = e->position();
