@@ -470,6 +470,7 @@ protected:
             part_ = Pan;
             press_ = e->position();
             panStart_ = offset;
+            cursorBeforePan_ = cursor();
             setCursor(Qt::ClosedHandCursor);
             return;
         }
@@ -513,7 +514,10 @@ protected:
         if (part_ == Pan) {
             if (e->button() == Qt::LeftButton || e->button() == Qt::MiddleButton) {
                 part_ = Nothing;
-                setCursor(Qt::OpenHandCursor);
+                // where the window has its own pointer (the Mask row's tools: a move there does not set one) it is put
+                // back; elsewhere the pointer over the empty workspace (a left drag there pans too)
+                if (moveHook) setCursor(cursorBeforePan_);
+                else setCursor(Qt::OpenHandCursor);
             }
             return;
         }
@@ -675,6 +679,7 @@ private:
     Box start_;
     QPointF press_;
     QPointF panStart_;
+    QCursor cursorBeforePan_;
 };
 
 // ---------------------------------------------------------------------------------- the keyframe strip

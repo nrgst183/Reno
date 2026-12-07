@@ -267,6 +267,8 @@ int main(int argc, char** argv)
         const QRectF a1 = view->property("area").toRectF();
         check(std::fabs(a1.left() - a0.left() - 40) < 1.5 && std::fabs(a1.top() - a0.top() - 25) < 1.5 && AppState::get().undoCount() == steps,
               "mask: a middle-button drag pans the view (with the Anchor tool, on the Mask row)", num(a1.left() - a0.left()) + ", " + num(a1.top() - a0.top()));
+        check(view->cursor().shape() == Qt::CrossCursor, "mask: after it the pointer is the tool's again (not the hand: a left drag adds points here)",
+              num(view->cursor().shape()));
         uitest::mousePress(view, c + QPoint(40, 25), Qt::MiddleButton);
         uitest::mouseMove(view, c, Qt::MiddleButton);
         uitest::mouseRelease(view, c, Qt::MiddleButton);
