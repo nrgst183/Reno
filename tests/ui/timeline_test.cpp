@@ -674,6 +674,22 @@ int main(int argc, char** argv)
               "Delete of the selected tracks makes the first track current when the current one goes", strfmt("current %llu", (unsigned long long)st().currentTrack));
         st().undo();
         st().undo();
+        {
+            // the headers' empty space below the last track has the empty lanes' menu
+            const QPoint below(w.headerWidth() / 2, w.trackRect(st().project().tracks.back().id).bottom() + 20);
+            auto count = [](TrackType type) {
+                int n = 0;
+                for (const Track& t : st().project().tracks) n += t.type == type;
+                return n;
+            };
+            const int videos = count(TrackType::Video), audios = count(TrackType::Audio);
+            check(menuPick(&w, below, "Insert Video Track") && count(TrackType::Video) == videos + 1 && st().undoName() == "Insert Video Track",
+                  "a right-click below the track headers offers Insert Video Track");
+            st().undo();
+            check(menuPick(&w, below, "Insert Audio Track") && count(TrackType::Audio) == audios + 1 && st().undoName() == "Insert Audio Track",
+                  "and Insert Audio Track");
+            st().undo();
+        }
         check(menuPick(&w, headerMenuSpot(w, ids.a2), "Rename"), "Rename from the menu");
         uitest::settle(30);
         bool open = false;
