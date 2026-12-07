@@ -109,7 +109,7 @@ bool Importer::readEnvelopeList(const Chunk& list, bool track, TrackType type, c
         }
         env.target = target;
         // the header's flags at 0x40: bit 0 is the track envelope's "Show" (VEGAS's track menu, Envelopes); cleared, the
-        // envelope applies but is not drawn (gay.veg: a track volume envelope with 0x0c that VEGAS doesn't show; every
+        // envelope applies but is not drawn (a sample project: a track volume envelope with 0x0c that VEGAS doesn't show; every
         // shown one seen has the bit set)
         if (track && hc && hc->data.size() >= 0x44) env.visible = (hc->data.u32(0x40) & 1) != 0;
         bool allKnown = true;

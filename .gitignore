@@ -61,8 +61,6 @@ Release/
 out_*/
 /eout/
 /media_test_out/
-/plugin_report.*
-/vegasfx_report.*
 /fx-log.txt
 __pycache__/
 *.pyc
@@ -130,3 +128,21 @@ desktop.ini
 /tests/compare/
 /tests/cli/fuzz_compare_test.sh
 /tests/cli/fuzz_fakegen.cpp
+
+# ---- text files and reports: never committed (they can hold this machine's paths, user name and project names)
+# reports of any kind, anywhere (reno_cli's plugin_, vegasfx_, audiofx_, vkcheck_report and any other)
+*report*.txt
+*report*.json
+*report*.csv
+*report*.html
+*report*.log
+*report*.md
+*_report.*
+# every .txt file, except the ones the build and the tests need, and the third-party licenses that must ship with
+# the code they cover
+*.txt
+!CMakeLists.txt
+!/tests/ui/data/*.txt
+!/third_party/**/LICENSE*.txt
+!/third_party/**/LICENSES/*.txt
+!/third_party/**/NOTICE*.txt

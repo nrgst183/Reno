@@ -332,6 +332,9 @@ void Playback::playAt(double rate)
     }
     rate_ = rate;
     playStart_ = app_.cursor();
+    // as VEGAS: playing forward from the end of the project or past it (and so any play of an empty project) runs on
+    // until stopped, the cursor moving over the empty timeline
+    fromPastEnd_ = rate > 0 && playStart_ >= app_.project().length() - 1e-9;
     startAt(playStart_);
 }
 
@@ -682,7 +685,7 @@ void Playback::tick()
         stop();
         return;
     }
-    if (rate_ > 0 && reachedEnd_.load() && pos >= end - 0.02 && !loop && !playPastEnd_.load()) {
+    if (rate_ > 0 && reachedEnd_.load() && pos >= end - 0.02 && !loop && !playPastEnd_.load() && !fromPastEnd_) {
         pause();
         app_.setCursor(end);
         return;

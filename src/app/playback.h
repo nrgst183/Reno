@@ -304,6 +304,7 @@ private:
     VideoEngine video_;
     AudioEngine audio_;
     std::atomic<bool> playPastEnd_{false};
+    bool fromPastEnd_ = false;      // this play started at or after the project's end: it doesn't stop there
     std::unique_ptr<AudioOutput> out_;
     int listener_ = 0;
     class QTimer* timer_ = nullptr;
