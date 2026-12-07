@@ -160,11 +160,12 @@ QRectF TimelineWidget::Impl::eventRect(const Row& r, const Event& e) const
 QRectF TimelineWidget::Impl::menuButtonRect(const QRectF& ev) const
 {
     const double th = eventTitleH(ev);
+    const double right = std::min(ev.right(), (double)lanesRight());
     if (th > 0) {
         const double sz = std::min((double)kEventButton, th - 1.0);
-        return QRectF(ev.right() - 3.0 - sz, ev.top() + (th - sz) / 2.0, sz, sz);
+        return QRectF(right - 3.0 - sz, ev.top() + (th - sz) / 2.0, sz, sz);
     }
-    return QRectF(ev.right() - 4.0 - kEventButton, ev.bottom() - 3.0 - kEventButton, kEventButton, kEventButton);
+    return QRectF(right - 4.0 - kEventButton, ev.bottom() - 3.0 - kEventButton, kEventButton, kEventButton);
 }
 
 QString TimelineWidget::Impl::gainText(bool video, double gain)
@@ -572,9 +573,9 @@ void TimelineWidget::Impl::viewMoved(double oldStart, int oldScrollY)
         QRegion more(QRect(headerW, 0, viewW(), kTopH));
         more |= QRect(lanes.left(), lanes.top(), 48, lanes.height());
         // an event running past the right edge is drawn by how much of it shows (narrow, its name elided at the edge,
-        // its link mark only with room for it): what was drawn near the right edge and has been moved in from it is
-        // drawn again
-        const int right = 64 + std::max(0, -dx);
+        // its link mark only with room for it, its buttons kept at the edge): what was drawn near the right edge and
+        // has been moved in from it is drawn again
+        const int right = 3 * kEventButton + 32 + std::max(0, -dx);
         more |= QRect(lanes.right() + 1 - right, lanes.top(), right, lanes.height());
         // the events that run past the left edge (before or now) keep their names to it: one strip down all the tracks
         // as wide as the widest of those (one piece to paint rather than one per track)

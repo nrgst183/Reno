@@ -670,12 +670,19 @@ struct TimelineWidget::Impl {
     // title bar (the event header), as in VEGAS 18; an event with no title bar (a short track, headers off) keeps
     // them at its bottom right.
     double eventTitleH(const QRectF& ev) const { return titleHeight((int)std::lround(ev.height()) + 2, ev.height()); }
+    // An event's buttons sit at the right of the part of it that is in view: an event running off the right of the
+    // timeline keeps them at the timeline's right edge, and there must be room for them in what shows.
+    QRectF buttonSpan(const QRectF& ev) const
+    {
+        const double l = std::max(ev.left(), (double)headerW), r = std::min(ev.right(), (double)lanesRight());
+        return QRectF(l, ev.top(), std::max(0.0, r - l), ev.height());
+    }
     QRectF menuButtonRect(const QRectF& ev) const;
     QRectF fxButtonRect(const QRectF& ev) const { const QRectF m = menuButtonRect(ev); return m.translated(-(m.width() + (eventTitleH(ev) > 0 ? 3.0 : 4.0)), 0); }
     QRectF cropButtonRect(const QRectF& ev) const { const QRectF m = menuButtonRect(ev); return m.translated(-2.0 * (m.width() + (eventTitleH(ev) > 0 ? 3.0 : 4.0)), 0); }
-    bool hasMenuButton(const QRectF& ev) const { return ev.width() >= kEventButton + 10.0 && ev.height() >= kEventButton + 6.0; }
-    bool hasFxButton(const QRectF& ev) const { return ev.width() >= 2.0 * kEventButton + 14.0 && ev.height() >= kEventButton + 6.0; }
-    bool hasCropButton(const QRectF& ev, bool video) const { return video && ev.width() >= 3.0 * kEventButton + 18.0 && ev.height() >= kEventButton + 6.0; }
+    bool hasMenuButton(const QRectF& ev) const { return buttonSpan(ev).width() >= kEventButton + 10.0 && ev.height() >= kEventButton + 6.0; }
+    bool hasFxButton(const QRectF& ev) const { return buttonSpan(ev).width() >= 2.0 * kEventButton + 14.0 && ev.height() >= kEventButton + 6.0; }
+    bool hasCropButton(const QRectF& ev, bool video) const { return video && buttonSpan(ev).width() >= 3.0 * kEventButton + 18.0 && ev.height() >= kEventButton + 6.0; }
     bool hasFadeHandles(const QRectF& ev) const { return opt.showFadeHandles && ev.width() >= 24.0; }
     // The gain line (VEGAS's event gain / opacity): straight across the event, level with its gain on a straight scale
     // (the top is 0 dB or 100 %, the bottom silence or nothing; a gain above the top is drawn at the top).
