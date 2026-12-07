@@ -467,11 +467,7 @@ protected:
             return;
         }
         if (e->button() == Qt::MiddleButton || (e->button() == Qt::LeftButton && current && partAt(e->position(), &sx_, &sy_) == Pan)) {
-            part_ = Pan;
-            press_ = e->position();
-            panStart_ = offset;
-            cursorBeforePan_ = cursor();
-            setCursor(Qt::ClosedHandCursor);
+            startPan(e->position());
             return;
         }
         if (e->button() != Qt::LeftButton || !current) return;
@@ -481,6 +477,19 @@ protected:
         press_ = e->position();
         if (onBegin) onBegin();
     }
+
+public:
+    // A drag from 'at' (the press) pans the view until the button is let go (a press hook can start one).
+    void startPan(const QPointF& at)
+    {
+        part_ = Pan;
+        press_ = at;
+        panStart_ = offset;
+        cursorBeforePan_ = cursor();
+        setCursor(Qt::ClosedHandCursor);
+    }
+
+protected:
 
     void mouseMoveEvent(QMouseEvent* e) override
     {
@@ -3768,6 +3777,11 @@ public:
     void setRow(Row r)
     {
         if (r != MaskRow) finishOpenPath();
+        // the pointer from the other row would stay until the mouse moves (the Mask row's own is set as it moves)
+        if (view_ && r != row_) {
+            if (r == MaskRow) view_->setCursor(tool_ == ToolNormal ? Qt::ArrowCursor : Qt::CrossCursor);
+            else view_->unsetCursor();
+        }
         row_ = r;
         if (r == PositionRow && tool_ != ToolNormal) setTool(ToolNormal);
         if (rowBox_) pickData(rowBox_, QString::number((int)r));
@@ -3780,6 +3794,14 @@ public:
             if (pathGroup_) panel_->showGroup(pathGroup_, r == MaskRow);
         }
         refresh();
+    }
+    // The pointer over the view on the Mask row: the shape tools' cross; with the Normal tool an arrow over a shape (a
+    // click picks it) and the open hand over empty space (a drag pans).
+    QCursor maskPointer(const QPointF& at) const
+    {
+        if (tool_ != ToolNormal) return Qt::CrossCursor;
+        int path = -1, point = -1;
+        return hitTest(at, pathsNow(), path, point) != DragNone ? Qt::ArrowCursor : Qt::OpenHandCursor;
     }
     void setTool(Tool t)
     {
@@ -4024,7 +4046,12 @@ private:
             }
             selPath_ = path;
             selPoint_ = point;
-            if (d == DragNone) { refresh(); return true; }
+            if (d == DragNone) {
+                refresh();
+                // the Normal tool on empty space: a drag pans the view, as on the other rows
+                if (tool_ == ToolNormal) view_->startPan(at);
+                return true;
+            }
             drag_ = d;
             dupDrag_ = d == DragPath && (e->modifiers() & Qt::ControlModifier);
             if (d == DragScale || d == DragRotate) {
@@ -4104,6 +4131,7 @@ private:
     bool maskMove(QMouseEvent* e)
     {
         if (row_ != MaskRow) return false;
+        if (e->buttons() == Qt::NoButton) view_->setCursor(maskPointer(e->position()));
         if (drag_ == DragNone || !dragging_ || !(e->buttons() & Qt::LeftButton)) return true;
         const QPointF f = fracOf(e->position());
         const double dx = f.x() - pressFrac_.x(), dy = f.y() - pressFrac_.y();
