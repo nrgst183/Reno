@@ -189,6 +189,8 @@ int main(int argc, char** argv)
         check(trackMenu.contains("Track FX") && trackMenu.contains("Arm for Record") && trackMenu.contains("Edit Visible Button Set...") && st().currentTrack == audio,
               "the strip's menu button opens the track's menu",
               trackMenu.join("|").toStdString());
+        check(trackMenu.indexOf("Record Input") >= 0 && trackMenu.indexOf("Record Input") == trackMenu.indexOf("Arm for Record") + 1,
+              "an audio track's menu has Record Input, right under Arm for Record", trackMenu.join("|").toStdString());
         const QRect vmenu = tl->headerPartRect(video, TimelineWidget::PartMenu);
         const QStringList modes = menuTexts([&] { uitest::mouseClick(tl, vmenu.center()); }, "Compositing Mode");
         check(modes.contains("Source Alpha") && modes.contains("Add") && modes.size() > 5, "a video track's menu has the compositing modes", modes.join("|").toStdString());
