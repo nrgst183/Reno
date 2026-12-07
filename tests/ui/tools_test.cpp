@@ -491,9 +491,20 @@ int main(int argc, char** argv)
         check(rec->recording() && pb->playing(), "Ctrl+R records (and plays the project)");
         uitest::settle(1100);
         check(rec->recordedSeconds() > 0.8, "sound comes in while it records", num(rec->recordedSeconds()));
+        {
+            // what has come in so far is drawn on the armed track as it records, its waveform with it
+            const std::vector<Recorder::LiveTake> live = rec->liveTakes();
+            int lo = 0, hi = 0;
+            const bool peaks = live.size() == 1 && live[0].peaks && live[0].peaks->range(0, live[0].peaks->count(), lo, hi);
+            check(live.size() == 1 && live[0].track == a1 && near(live[0].start, 1.0) && live[0].end > 1.8 && peaks && std::abs(hi - 64) <= 3 && std::abs(lo + 64) <= 3,
+                  "while it records, what has come in is drawn on the armed track with its waveform (the tone at half scale)",
+                  live.empty() ? std::string("none") : strfmt("%zu %.2f-%.2f peaks %d..%d", live.size(), live[0].start, live[0].end, lo, hi));
+            uitest::shot(tl, out + "/recording_live.png");
+        }
         press("Ctrl+R");
         uitest::settle(100);
         check(!rec->recording() && !pb->playing(), "Ctrl+R again stops");
+        check(rec->liveTakes().empty(), "and what was drawn while recording gives way to the recording's event");
         const std::string file = rec->lastFile();
         check(QFileInfo::exists(QString::fromStdString(file)) && QString::fromStdString(file).startsWith(QDir(out).filePath("recorded")),
               "the recording is a WAV file in the recording folder", file);

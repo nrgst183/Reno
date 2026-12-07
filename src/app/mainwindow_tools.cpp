@@ -223,8 +223,10 @@ void MainWindow::setUpRecording(Tools* t)
     t->inputMeter = new InputMeter(rec, this);
     statusBar()->addPermanentWidget(t->inputMeter);
     t->inputMeter->hide();
-    rec->onChanged = [t, rec] {
+    timeline_->recorder = rec;
+    rec->onChanged = [t, rec, tl = timeline_] {
         t->inputMeter->setVisible(rec->inputOpen() || rec->recording());
+        if (tl) tl->recordingChanged();
         t->inputMeter->setToolTip(QString("Recording input: %1").arg(qs(rec->inputName())));
         if (t->transport) t->transport->setRecording(rec->recording());
     };

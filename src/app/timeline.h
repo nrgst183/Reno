@@ -16,6 +16,7 @@ namespace reno {
 namespace app {
 
 class Playback;
+class Recorder;
 
 // What a left-button drag does in the event area (VEGAS's edit tools). With the envelope tool only envelopes can be
 // changed, and a drag across them selects their points. Shuffle, Slip, Slide, Time Stretch/Compress and Split Trim do
@@ -92,6 +93,10 @@ public:
     // An audio track's Arm for Record button was clicked (the window's recorder arms it; without this set, the
     // track is just added to or taken out of AppState::armedTracks).
     std::function<void(uint64_t trackId)> onArmTrack;
+    // The window's recorder: while it records, what it has put down so far is drawn on the armed tracks, growing as it
+    // comes in. recordingChanged() is called when recording starts or stops.
+    Recorder* recorder = nullptr;
+    void recordingChanged();
     // A 5.1 project: the small surround panner in an audio track's header was double-clicked (the window shows the
     // Surround Panner for that track).
     std::function<void(uint64_t trackId)> onOpenSurround;

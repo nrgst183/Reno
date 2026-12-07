@@ -15,6 +15,7 @@
 #include "panels.h"
 #include "playback.h"
 #include "pluginchooser.h"
+#include "recorder.h"
 #include "timesource.h"
 #include "vprefs.h"
 
@@ -436,6 +437,11 @@ struct TimelineWidget::Impl {
         double value = 0;
     } rec;
     QTimer* recTimer = nullptr;
+    // a recording in progress (paintLiveRecording): repainted as it grows, what was last drawn kept to repaint only the
+    // new part
+    QTimer* liveTimer = nullptr;
+    std::vector<Recorder::LiveTake> liveShown;
+    void liveTick();
     std::unique_ptr<Loader> loader;
     TimelineOptions opt;
 
@@ -1090,6 +1096,7 @@ struct TimelineWidget::Impl {
     void paintLanes(QPainter& p, const QRect& clip);
     void paintDrop(QPainter& p, const QRect& c, int tracksBottom);
     void paintVoidGhosts(QPainter& p, const QRect& c);
+    void paintLiveRecording(QPainter& p, const QRect& c);
 
     mutable KeptText fxSigns[2];
     struct FadeLabel {
