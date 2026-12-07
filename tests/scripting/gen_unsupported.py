@@ -300,7 +300,8 @@ def generate(vegas, reno):
             if gen and bcs and bcs.startswith('BaseMarkerList<'): where = ' where T : Marker'
             elif gen and bcs and re.match(r'Base\w*List<', bcs): where = ' where %s : class' % re.match(r'Base\w*List<(\w+)', bcs).group(1)
             bases = ([bcs] if bcs else []) + (['IDisposable'] if 'System.IDisposable' in t['ifaces'] else [])
-            W('    public %sclass %s%s%s%s' % ('abstract ' if t['abstract'] else '', sname, g, (' : ' + ', '.join(bases)) if bases else '', where))
+            # (partial like the others: ScriptPortal.Vegas.cs adds to every class, e.g. its == and != operators)
+            W('    public %spartial class %s%s%s%s' % ('abstract ' if t['abstract'] else '', sname, g, (' : ' + ', '.join(bases)) if bases else '', where))
         W('    {')
         inherited = set()
         if bcs:

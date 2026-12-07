@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace ScriptPortal.Vegas
 {
-    public abstract class Appgrade
+    public abstract partial class Appgrade
     {
         internal Appgrade() { }
         public static bool AllowProjectRotation { get { throw new NotSupportedException("Appgrade.AllowProjectRotation is not supported by Reno."); } }
@@ -181,12 +181,12 @@ namespace ScriptPortal.Vegas
         CID_VIMEO = 16,
     }
 
-    public class ImproperProjectSettingException : System.ArgumentException
+    public partial class ImproperProjectSettingException : System.ArgumentException
     {
         public ImproperProjectSettingException() { throw new NotSupportedException("ImproperProjectSettingException.ImproperProjectSettingException is not supported by Reno."); }
     }
 
-    public class IneligableMediaException : System.ArgumentException
+    public partial class IneligableMediaException : System.ArgumentException
     {
         public IneligableMediaException() { throw new NotSupportedException("IneligableMediaException.IneligableMediaException is not supported by Reno."); }
     }
@@ -358,19 +358,19 @@ namespace ScriptPortal.Vegas
         public static readonly System.Guid SourceUMIDCustomDataID;
     }
 
-    public class NestedProject : Media
+    public partial class NestedProject : Media
     {
         internal NestedProject() { }
         public Project ReadProject() { throw new NotSupportedException("NestedProject.ReadProject is not supported by Reno."); }
         public Project ReadProject(IProgressCallback callback) { throw new NotSupportedException("NestedProject.ReadProject is not supported by Reno."); }
     }
 
-    public class GeneratedMedia : Media
+    public partial class GeneratedMedia : Media
     {
         internal GeneratedMedia() { }
     }
 
-    public class ImageSequence : Media
+    public partial class ImageSequence : Media
     {
         internal ImageSequence() { }
         public string[] ImageFilePaths { get { throw new NotSupportedException("ImageSequence.ImageFilePaths is not supported by Reno."); } }
@@ -412,7 +412,7 @@ namespace ScriptPortal.Vegas
         public VideoColor Color { get { throw new NotSupportedException("TrackGlowKeyframe.Color is not supported by Reno."); } set { throw new NotSupportedException("TrackGlowKeyframe.Color is not supported by Reno."); } }
     }
 
-    public class TrackMotionScaleFactors
+    public partial class TrackMotionScaleFactors
     {
         public TrackMotionScaleFactors(Project project) { throw new NotSupportedException("TrackMotionScaleFactors.TrackMotionScaleFactors is not supported by Reno."); }
         public TrackMotionScaleFactors() { throw new NotSupportedException("TrackMotionScaleFactors.TrackMotionScaleFactors is not supported by Reno."); }
@@ -453,7 +453,7 @@ namespace ScriptPortal.Vegas
         public int SurroundRenderOrder { get { throw new NotSupportedException("AudioBusTrack.SurroundRenderOrder is not supported by Reno."); } set { throw new NotSupportedException("AudioBusTrack.SurroundRenderOrder is not supported by Reno."); } }
     }
 
-    public class AudioFXBusTrack : AudioBusTrack
+    public partial class AudioFXBusTrack : AudioBusTrack
     {
         public AudioFXBusTrack(Project project, PlugInNode plugin) { throw new NotSupportedException("AudioFXBusTrack.AudioFXBusTrack is not supported by Reno."); }
         public AudioFXBusTrack(PlugInNode plugin) { throw new NotSupportedException("AudioFXBusTrack.AudioFXBusTrack is not supported by Reno."); }
@@ -794,7 +794,7 @@ namespace ScriptPortal.Vegas
         public BackgroundProjectActiveState CreateBackgroundProjectActiveState() { throw new NotSupportedException("Project.CreateBackgroundProjectActiveState is not supported by Reno."); }
     }
 
-    public class BackgroundProjectActiveState : IDisposable
+    public partial class BackgroundProjectActiveState : IDisposable
     {
         internal BackgroundProjectActiveState() { }
         public void Dispose() { throw new NotSupportedException("BackgroundProjectActiveState.Dispose is not supported by Reno."); }
@@ -813,7 +813,7 @@ namespace ScriptPortal.Vegas
         public void ProfileAtTimestamp(Timecode startTime, Timecode endTime, out double duration, out double framerate) { throw new NotSupportedException("TransportControl.ProfileAtTimestamp is not supported by Reno."); }
     }
 
-    public class ProgressWorker
+    public partial class ProgressWorker
     {
         public string ProgressText { get { throw new NotSupportedException("ProgressWorker.ProgressText is not supported by Reno."); } set { throw new NotSupportedException("ProgressWorker.ProgressText is not supported by Reno."); } }
         public double ProgressMin { get { throw new NotSupportedException("ProgressWorker.ProgressMin is not supported by Reno."); } set { throw new NotSupportedException("ProgressWorker.ProgressMin is not supported by Reno."); } }
@@ -835,7 +835,7 @@ namespace ScriptPortal.Vegas
         public void WaitForStatusDialog() { throw new NotSupportedException("ProgressWorker.WaitForStatusDialog is not supported by Reno."); }
     }
 
-    public class ProgressEventArgs : System.EventArgs
+    public partial class ProgressEventArgs : System.EventArgs
     {
         public ProgressEventArgs() { throw new NotSupportedException("ProgressEventArgs.ProgressEventArgs is not supported by Reno."); }
         public bool Cancel;
@@ -947,7 +947,7 @@ namespace ScriptPortal.Vegas
 
     public delegate void ProjectOpeningEventHandler(object sender, ProjectOpeningEventArgs args);
 
-    public class ProjectOpeningEventArgs : System.EventArgs
+    public partial class ProjectOpeningEventArgs : System.EventArgs
     {
         internal ProjectOpeningEventArgs() { }
         public string ProjectFile;
@@ -955,7 +955,7 @@ namespace ScriptPortal.Vegas
 
     public delegate void MissingMediaEventHandler(object sender, MissingMediaEventArgs args);
 
-    public class MissingMediaEventArgs : System.EventArgs
+    public partial class MissingMediaEventArgs : System.EventArgs
     {
         internal MissingMediaEventArgs() { }
         public string MissingMedia { get { throw new NotSupportedException("MissingMediaEventArgs.MissingMedia is not supported by Reno."); } }
@@ -964,7 +964,7 @@ namespace ScriptPortal.Vegas
 
     public delegate void RenderStatusEventHandler(object sender, RenderStatusEventArgs args);
 
-    public class RenderStatusEventArgs : System.EventArgs
+    public partial class RenderStatusEventArgs : System.EventArgs
     {
         public RenderStatusEventArgs(RenderStatus status) { throw new NotSupportedException("RenderStatusEventArgs.RenderStatusEventArgs is not supported by Reno."); }
         public string ResultDescription() { throw new NotSupportedException("RenderStatusEventArgs.ResultDescription is not supported by Reno."); }
@@ -983,7 +983,7 @@ namespace ScriptPortal.Vegas
 
     public delegate void StatusLogEventHandler(object sender, StatusLogEventArgs args);
 
-    public class StatusLogEventArgs : System.EventArgs
+    public partial class StatusLogEventArgs : System.EventArgs
     {
         internal StatusLogEventArgs() { }
         public string Message;
@@ -996,7 +996,7 @@ namespace ScriptPortal.Vegas
 
     public delegate void LogCallback(string log);
 
-    public class LogFile : IDisposable
+    public partial class LogFile : IDisposable
     {
         public bool AutoFlush { get { throw new NotSupportedException("LogFile.AutoFlush is not supported by Reno."); } set { throw new NotSupportedException("LogFile.AutoFlush is not supported by Reno."); } }
         public LogFile() { throw new NotSupportedException("LogFile.LogFile is not supported by Reno."); }
@@ -1007,13 +1007,13 @@ namespace ScriptPortal.Vegas
         public void ShowLogAsDialog(string title) { throw new NotSupportedException("LogFile.ShowLogAsDialog is not supported by Reno."); }
     }
 
-    public class MediaFiles : BaseList<MediaFile>
+    public partial class MediaFiles : BaseList<MediaFile>
     {
         internal MediaFiles() { }
         internal override List<MediaFile> Items() { throw new NotSupportedException("MediaFiles is not supported by Reno."); }
     }
 
-    public class MediaFile
+    public partial class MediaFile
     {
         public MediaFileType Type { get { throw new NotSupportedException("MediaFile.Type is not supported by Reno."); } }
         public bool IsProxy { get { throw new NotSupportedException("MediaFile.IsProxy is not supported by Reno."); } }
