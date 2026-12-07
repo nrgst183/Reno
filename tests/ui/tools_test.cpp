@@ -526,6 +526,35 @@ int main(int argc, char** argv)
             check(rd && rd->info().hasAudio && std::fabs(pk - 0.5f) < 0.02f, "the file holds what came in (a tone at half scale)", strfmt("%.3f %s", pk, err.c_str()));
         }
         check(st().canUndo() && st().undoName() == "Record", "recording is one undo step", st().undoName());
+        // with a loop region the recording starts at its start (the cursor before it) or its end (the cursor after it), and
+        // what comes in is drawn there as it records
+        for (const double cursor : {2.0, 5.0}) {
+            for (const int mode : {0, 1, 2}) {
+                const bool looping = mode == 1;
+                st().resumeTimeSel();
+                st().loopStart = 3.0;
+                st().loopEnd = 4.0;
+                st().loopOn = looping;
+                st().notify(kCursor);
+                if (mode == 2) st().endTimeSel();       // the loop region kept after a click let the time selection go
+                st().setCursor(cursor);
+                std::string err;
+                check(rec->start(&err), "recording starts with a loop region", err);
+                uitest::settle(600);
+                const std::vector<Recorder::LiveTake> live = rec->liveTakes();
+                const std::string what = strfmt("cursor %.0f mode %d: ", cursor, mode) +
+                                         (live.empty() ? std::string("none") : strfmt("%.2f-%.2f from %.2f", live[0].start, live[0].end, live[0].fileStart));
+                uitest::shot(tl, out + QString::fromStdString(strfmt("/recording_live_region_%.0f_%d.png", cursor, mode)));
+                check(live.size() == 1 && live[0].end > live[0].start + 0.3 && live[0].start >= 3.0 - 1e-6, "what comes in is drawn in the loop region while it records", what);
+                rec->stop();
+                uitest::settle(100);
+                st().undo();
+            }
+        }
+        st().loopOn = false;
+        st().resumeTimeSel();
+        st().loopStart = st().loopEnd = 0;
+        st().notify(kCursor);
         // recording over part of an event cuts it back; Space stops the recording too
         rec->setArmed(a1, false);
         rec->setArmed(a2, true);
