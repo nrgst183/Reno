@@ -682,7 +682,8 @@ void Playback::tick()
         stop();
         return;
     }
-    if (rate_ > 0 && reachedEnd_.load() && pos >= end - 0.02 && !loop && !playPastEnd_.load()) {
+    // an empty project (no length) plays on from the cursor rather than stopping at once at its end
+    if (rate_ > 0 && reachedEnd_.load() && pos >= end - 0.02 && !loop && !playPastEnd_.load() && end > 0) {
         pause();
         app_.setCursor(end);
         return;

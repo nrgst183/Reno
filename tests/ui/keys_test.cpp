@@ -268,6 +268,19 @@ int main(int argc, char** argv)
         check(menus.join(",") == "File,Edit,View,Insert,Tools,Options,Help", "the menu bar is VEGAS's", menus.join(",").toStdString());
     }
 
+    // ---------------------------------------------------------------- playback with nothing on the timeline
+    {
+        st().newProject();
+        st().setCursor(0.0);
+        press("Space");
+        uitest::settle(400);
+        check(pb->playing() && st().cursor() > 0.2, "Space plays an empty project (the cursor moves on)", num(st().cursor()));
+        press("Space");
+        check(!pb->playing() && near(st().cursor(), 0.0), "and Space stops it again", num(st().cursor()));
+        if (pb->playing()) pb->stop();
+        buildProject();
+    }
+
     // ---------------------------------------------------------------- playback
     {
         st().setCursor(1.0);
