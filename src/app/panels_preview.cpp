@@ -2274,7 +2274,11 @@ QWidget* PreviewWidget::Impl::buildInfoBar()
     arrange();
 
     QObject::connect(play, &QAbstractButton::clicked, [impl] { if (!impl->pb->playing()) impl->pb->play(); });
-    QObject::connect(pauseBtn, &QAbstractButton::clicked, [impl] { impl->pb->pause(); });
+    QObject::connect(pauseBtn, &QAbstractButton::clicked, [impl] {
+        // as Enter does: pauses when playing, plays from where it is when paused
+        if (impl->pb->playing()) impl->pb->pause();
+        else impl->pb->play();
+    });
     QObject::connect(stopBtn, &QAbstractButton::clicked, [impl] { stopPlayback(impl->pb); });
     QObject::connect(moreBtn, &QAbstractButton::clicked, [impl, moreBtn] { impl->showMenu(moreBtn); });
     QObject::connect(toStart, &QAbstractButton::clicked, [impl] { impl->pb->jumpTo(0); });
