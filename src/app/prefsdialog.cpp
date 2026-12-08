@@ -829,13 +829,15 @@ public:
         buildReno();
 
         fitFont();
+        fitRenoTab();
         for (Bind& b : binds_) b.load();
 
         // OK, Cancel and Apply sit where VEGAS has them
         auto button = [this](const QString& text, const char* name, int x) {
             QPushButton* b = new QPushButton(text, this);
             b->setObjectName(name);
-            b->setGeometry(x - kFrameX, 655 - kFrameY + kTabsTaller, 75, 23);
+            // (from the right edge, which fitFont may have moved out)
+            b->setGeometry(x - kFrameX + width() - (435 - 2 * kFrameX), 655 - kFrameY + kTabsTaller, 75, 23);
             return b;
         };
         QPushButton* ok = button("OK", "ok", 191);
@@ -876,11 +878,51 @@ private:
     QFormLayout* renoForm_ = nullptr;
     QString renoGroup_;
 
+    // How far right 'w' may reach on its page: up to the next control on its line (separator lines don't count), or the
+    // page's edge.
+    static int roomRight(QWidget* w)
+    {
+        QWidget* in = w->parentWidget();
+        int right = in->width() - 2;
+        for (QWidget* o : in->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+            if (o == w || o->isHidden()) continue;
+            if (QFrame* fr = qobject_cast<QFrame*>(o)) if (!qobject_cast<QLabel*>(fr) && fr->frameShape() != QFrame::NoFrame) continue;
+            if (o->x() >= w->x() + w->width() - 1 && o->y() < w->y() + w->height() && o->y() + o->height() > w->y())
+                right = std::min(right, o->x() - 3);
+        }
+        return right;
+    }
+
+    // Scales the pages across by 'r': each control's left edge and width (the pages, the tabs and the dialog with them;
+    // OK / Cancel / Apply, made after, are placed from the right edge).
+    void widen(double r)
+    {
+        const int grow = (int)std::lround(413 * r) - 413;
+        for (QWidget* in : inners_) {
+            for (QWidget* w : in->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+                const QRect g = w->geometry();
+                const int left = (int)std::lround(g.x() * r), right = (int)std::lround((g.x() + g.width()) * r);
+                w->setGeometry(left, g.y(), std::max(1, right - left), g.height());
+            }
+            in->resize(in->width() + grow, in->height());
+        }
+        tabs_->resize(tabs_->width() + grow, tabs_->height());
+        setFixedSize(width() + grow, height());
+    }
+
     // VEGAS's cells are sized for Segoe UI at 9 pt (12 px). With a wider font (any other platform's default) the texts would
-    // be cut off, so the dialog's font is made as much smaller as the tightest cell needs (never larger than 12 px and never
-    // below 10 px, and what is still too wide is given room); with Segoe UI nothing changes.
+    // be cut off, so the pages are made as much wider as the tightest text needs: every control's left edge and width scale
+    // by that much and the dialog grows to match (as far as the screen allows; the text stays 12 px, whose height the cells
+    // already fit). With Segoe UI nothing changes.
     void fitFont()
     {
+        // every control gets the size itself (some styles give the control classes fonts of their own that ignore the parent's)
+        for (QWidget* in : inners_) {
+            if (in->parentWidget() == renoInner_) continue;
+            in->setFont(font());
+            for (QWidget* w : in->findChildren<QWidget*>(QString(), Qt::FindChildrenRecursively))
+                if (!qobject_cast<QLabel*>(w) || w->objectName() != "note") w->setFont(font());
+        }
         double ratio = 1.0;
         const QFontMetrics fm(font());
         auto need = [&](QWidget* w, const QString& raw, int extra) {
@@ -889,40 +931,31 @@ private:
             t.remove('&');
             t.replace('\x01', "&");
             if (t.isEmpty() || w->width() <= 0) return;
-            const int have = w->width() - extra;
-            const int wide = fm.horizontalAdvance(t);
-            if (wide > have && have >= 30) {
-                ratio = std::min(ratio, (double)have / wide);
-            }
+            // (it may run on into empty space up to the next control on its line)
+            const int have = std::max(w->width(), roomRight(w) - w->x()) - extra;
+            if (have >= 30) ratio = std::max(ratio, (double)(fm.horizontalAdvance(t) + 1) / have);
         };
         for (QWidget* in : inners_) {
             if (in->parentWidget() == renoInner_) continue;
-            for (QWidget* w : in->findChildren<QWidget*>(QString(), Qt::FindChildrenRecursively)) {
+            for (QWidget* w : in->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
                 if (QLabel* l = qobject_cast<QLabel*>(w)) {
                     if (!l->wordWrap() && l->pixmap().isNull()) need(l, l->property("mnemonicText").isValid() ? l->property("mnemonicText").toString() : l->text(), 2);
-                } else if (QCheckBox* c = qobject_cast<QCheckBox*>(w)) need(c, c->text(), 20);
-                else if (QRadioButton* r = qobject_cast<QRadioButton*>(w)) need(r, r->text(), 20);
-                else if (QPushButton* p = qobject_cast<QPushButton*>(w)) need(p, p->text(), 14);
-                else if (QGroupBox* g = qobject_cast<QGroupBox*>(w)) need(g, g->title(), 20);
+                } else if (QCheckBox* c = qobject_cast<QCheckBox*>(w)) need(c, c->text(), 22);
+                else if (QRadioButton* r = qobject_cast<QRadioButton*>(w)) need(r, r->text(), 22);
+                else if (QPushButton* b = qobject_cast<QPushButton*>(w)) need(b, b->text(), 14);
             }
         }
-        if (ratio < 1.0) {
-            QFont f = font();
-            f.setPixelSize(std::max(10, (int)std::floor(12 * std::max(ratio, 0.85))));
-            setFont(f);
-        }
-        // every control gets the size itself (some styles give the control classes fonts of their own that ignore the parent's)
-        for (QWidget* in : inners_) {
-            if (in->parentWidget() == renoInner_) continue;
-            in->setFont(font());
-            for (QWidget* w : in->findChildren<QWidget*>(QString(), Qt::FindChildrenRecursively))
-                if (!qobject_cast<QLabel*>(w) || w->objectName() != "note") w->setFont(font());
-        }
+        // (no wider than the screen has room for, nor more than half again VEGAS's width)
+        const QScreen* sc = screen() ? screen() : QGuiApplication::primaryScreen();
+        const double room = sc ? (sc->availableGeometry().width() - 40.0) / width() : 1.5;
+        ratio = std::min({ratio, 1.5, std::max(1.0, room)});
+        if (ratio > 1.001) widen(ratio);
+        setProperty("pageScale", ratio > 1.001 ? ratio : 1.0);     // (for the layout test: VEGAS's positions across, times this)
         // What still does not fit gets as much more width as there is room for (up to the next control on its line).
         const QFontMetrics fm2(font());
         for (QWidget* in : inners_) {
             if (in->parentWidget() == renoInner_) continue;
-            const QList<QWidget*> all = in->findChildren<QWidget*>(QString(), Qt::FindChildrenRecursively);
+            const QList<QWidget*> all = in->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly);
             for (QWidget* w : all) {
                 QString raw;
                 int extra = 2;
@@ -937,13 +970,8 @@ private:
                 raw.replace('\x01', "&");
                 const int wide = fm2.horizontalAdvance(raw) + extra;
                 if (raw.isEmpty() || wide <= w->width()) continue;
-                int right = in->width() - 2;
-                for (QWidget* o : all) {
-                    if (o == w || !o->isVisible() || o->parentWidget() != w->parentWidget()) continue;
-                    if (QFrame* fr = qobject_cast<QFrame*>(o)) if (!qobject_cast<QLabel*>(fr) && fr->frameShape() != QFrame::NoFrame) continue;
-                    if (o->x() >= w->x() + w->width() - 1 && o->y() < w->y() + w->height() && o->y() + o->height() > w->y())
-                        right = std::min(right, o->x() - 3);
-                }
+                // (this runs before the dialog is shown, when nothing is visible yet: hidden means hidden on purpose)
+                const int right = roomRight(w);
                 w->resize(std::min(wide, std::max(w->width(), right - w->x())), w->height());
             }
         }
@@ -1002,6 +1030,7 @@ private:
         inner->setGeometry(0, 0, 413, 549);
         inners_.push_back(inner);
         QScrollArea* scroll = new QScrollArea(inner);
+        renoScroll_ = scroll;
         scroll->setFrameShape(QFrame::NoFrame);
         scroll->setWidgetResizable(true);
         scroll->setGeometry(8, 8, 397, 505);
@@ -1018,7 +1047,51 @@ private:
         renoDefault_->setGeometry(330, 520, 75, 23);
     }
     QWidget* renoBody_ = nullptr;
+    QScrollArea* renoScroll_ = nullptr;
     QPushButton* renoDefault_ = nullptr;
+
+    // Reno's tab scrolls only up and down: everything is fitted to its width (the dialog's size is fixed, so that width
+    // is known now). Lists of choices may be narrower than their longest choice, long texts wrap, and a check box whose
+    // text is too long for a line has it broken over lines (check boxes don't wrap by themselves).
+    void fitRenoTab()
+    {
+        if (!renoScroll_ || !renoBody_) return;
+        renoScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        renoForm_->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        renoForm_->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        for (QComboBox* c : renoBody_->findChildren<QComboBox*>()) {
+            c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            c->setMinimumContentsLength(12);
+        }
+        for (QLabel* l : renoBody_->findChildren<QLabel*>())
+            if (!l->wordWrap() && l->pixmap().isNull() && l->text().size() > 40) l->setWordWrap(true);
+        const int scrollBar = renoScroll_->style()->pixelMetric(QStyle::PM_ScrollBarExtent);
+        const int width = renoScroll_->width() - scrollBar - 2;
+        renoBody_->setFixedWidth(width);
+        renoBody_->layout()->activate();
+        for (QCheckBox* c : renoBody_->findChildren<QCheckBox*>()) {
+            const int left = c->mapTo(renoBody_, QPoint(0, 0)).x();
+            const int room = width - left - renoForm_->contentsMargins().right() - 26;
+            if (room < 80 || c->fontMetrics().horizontalAdvance(c->text()) <= room) continue;
+            // broken between words to fit 'room'
+            const QFontMetrics fm = c->fontMetrics();
+            QStringList lines;
+            QString line;
+            for (const QString& word : c->text().split(' ', Qt::SkipEmptyParts)) {
+                const QString more = line.isEmpty() ? word : line + ' ' + word;
+                if (!line.isEmpty() && fm.horizontalAdvance(QString(more).remove('&')) > room) {
+                    lines << line;
+                    line = word;
+                } else {
+                    line = more;
+                }
+            }
+            if (!line.isEmpty()) lines << line;
+            c->setText(lines.join('\n'));
+        }
+        renoBody_->setMinimumWidth(0);
+        renoBody_->setMaximumWidth(QWIDGETSIZE_MAX);
+    }
 
     // The form of Reno's tab, with a heading for the group of the tab it belongs to (once per group).
     QFormLayout* extra(const QString& group)
