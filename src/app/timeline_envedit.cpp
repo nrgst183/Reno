@@ -1005,6 +1005,8 @@ void TimelineWidget::Impl::release(QMouseEvent* ev)
         else if (vprefs::on("prefs/collapseLoop")) app.setLoop(0, 0);
         else app.endTimeSel();
     }
+    // a click on the loop region's bar (no drag) also puts the cursor there, as a click on the marker bar or the ruler does
+    if (was.kind == Drag::LoopRange && !was.started && was.hit.part == Part::LoopStrip) userCursor(was.anchor);
     switch (was.kind) {
     case Drag::TrackHeight:
         if (was.started) app.endDrag(was.heights.size() > 1 ? "Track Heights" : "Track Height");
