@@ -1772,7 +1772,9 @@ void MainWindow::addEditActions(ActionBuilder& b)
         app.setSelection(all);
     });
     b.add("unselectAll", "U&nselect All", keys({"Ctrl+Shift+A"}), [&app] { app.setSelection(std::set<uint64_t>()); });
-    b.add("split", "&Split", keys({"S"}), [&app] { app.splitAtCursor(); });
+    // while playing, as VEGAS: at the edit cursor (where play started or the timeline was last clicked), not at the
+    // moving playback cursor
+    b.add("split", "&Split", keys({"S"}), [this, &app] { app.splitAtCursor(playback_ ? playback_->editCursor() : -1.0); });
     b.add("trim", "T&rim", keys({"Ctrl+T"}), [tl] { tl->trimToTimeSelection(); });
     b.add("trimStart", "Trim Start", keys({"Alt+["}), [tl] { tl->trimStartToCursor(); });
     b.add("trimEnd", "Trim End", keys({"Alt+]"}), [tl] { tl->trimEndToCursor(); });
