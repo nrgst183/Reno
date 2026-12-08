@@ -284,7 +284,23 @@ OutNode Writer::header()
         static const char* const names[] = {"", "draft", "preview", "good", "best"};
         for (uint32_t q = 1; q <= 4; ++q) if (s.renderQuality == names[q]) setU32(d, blk + 0x1c, q);
     }
-    if (s.resample != was.resample) lost.push_back("resample mode");
+    // the resample mode at 0x64, numbered by the version the file is (see resampleModeOfHeaderWord: its settings folder);
+    // the video block's word at +0x2c goes with it in every VEGAS save seen (-1 with Smart, 0 otherwise; what it is is not
+    // known)
+    if (!r || s.resample != r->resample) {
+        const int version = vegasVersionOfSettingsFolder(texts[2]);
+        const int word = headerWordOfResampleMode(s.resample, version);
+        if (word >= 0) {
+            setU32(d, 0x64, (uint32_t)word);
+            if (d.size() >= blk + 0x30) setU32(d, blk + 0x2c, word == 0 ? 0xFFFFFFFFu : 0u);
+        } else if (s.resample != was.resample) {
+            // (its own words: the place is known, the number for this mode in this version is not, or there is none)
+            if (s.resample == "optical" && (version == 0 || version <= 18))
+                warn("Project Properties: the resample mode Optical flow was not saved: projects of VEGAS 18 (as this one is) have no such mode.");
+            else
+                warn(strfmt("Project Properties: the resample mode was not saved: how VEGAS %d numbers it is not known.", version));
+        }
+    }
     if (!r || s.motionBlur != r->motionBlur) {
         static const char* const blur[] = {"gaussian", "pyramid", "box", "asymgaussian", "asympyramid", "asymbox"};
         for (uint32_t k = 0; k < 6; ++k) if (s.motionBlur == blur[k]) setU32(d, blk + 0xf0, k);

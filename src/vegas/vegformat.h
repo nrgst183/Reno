@@ -85,6 +85,20 @@ extern const char* const AudioChain;         // the start of a chain of audio pl
 std::string rulerFormatOfHeaderWord(uint32_t word);
 int headerWordOfRulerFormat(const std::string& id);
 
+// The version of VEGAS that saved a project, from the header's third text, VEGAS's settings folder
+// ("...\VEGAS Pro\18.0\" -> 18, "...\Vegas Pro\2027.0\" -> 2027); 0 when it doesn't say.
+int vegasVersionOfSettingsFolder(const std::string& folder);
+// The project's resample mode (Project Properties > Video), header word 0x64, by the version that saved the file. From
+// one save per choice in each of VEGAS Pro 18 and 2027:
+//   VEGAS 18 (and older): 0 Smart, 1 Force, 2 Disable
+//   VEGAS 2027 (and 23 on): 0 Smart, 1 Frame blend (18's Force), 2 Optical flow, 3 Disable
+// Versions 19 - 22 are not known to be either: 0, 1 and 3 mean the same in both and are read, 2 is not. A version not given
+// (0) is taken as 18's, the version Reno writes new projects as.
+// Reno's mode ("smart", "force", "optical", "off") for a word, or "" when not known; and the word for a mode, or -1 when
+// the file's version can't hold it (or which number it has there is not known).
+std::string resampleModeOfHeaderWord(uint32_t word, int vegasVersion);
+int headerWordOfResampleMode(const std::string& mode, int vegasVersion);
+
 struct Chunk {
     std::string id;                 // the chunk's GUID ("list" chunks: G::List)
     std::string type;               // lists: what the list holds

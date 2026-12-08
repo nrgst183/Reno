@@ -1,3 +1,4 @@
+#include <cctype>
 #include "vegformat.h"
 #include "vegfxlayouts.h"
 #include <algorithm>
@@ -242,6 +243,50 @@ int headerWordOfRulerFormat(const std::string& id)
 {
     for (const auto& e : kRulerWords)
         if (id == e.id) return (int)e.word;
+    return -1;
+}
+
+int vegasVersionOfSettingsFolder(const std::string& folder)
+{
+    std::string low = folder;
+    for (char& c : low) c = (char)std::tolower((unsigned char)c);
+    const size_t at = low.rfind("vegas pro");
+    if (at == std::string::npos) return 0;
+    size_t i = at + 9;
+    while (i < low.size() && (low[i] == '\\' || low[i] == '/' || low[i] == ' ')) ++i;
+    int v = 0, digits = 0;
+    while (i < low.size() && std::isdigit((unsigned char)low[i]) && digits < 5) { v = v * 10 + (low[i] - '0'); ++i; ++digits; }
+    return digits ? v : 0;
+}
+
+namespace {
+enum class ResampleNumbering { Old, New, Unsure };
+ResampleNumbering resampleNumbering(int v)
+{
+    if (v == 0 || v <= 18) return ResampleNumbering::Old;
+    if (v >= 23) return ResampleNumbering::New;
+    return ResampleNumbering::Unsure;
+}
+}  // namespace
+
+std::string resampleModeOfHeaderWord(uint32_t word, int vegasVersion)
+{
+    const ResampleNumbering n = resampleNumbering(vegasVersion);
+    if (word == 0) return "smart";
+    if (word == 1) return "force";
+    if (n == ResampleNumbering::Old) return word == 2 ? "off" : std::string();
+    if (word == 3) return "off";
+    if (word == 2 && n == ResampleNumbering::New) return "optical";
+    return std::string();
+}
+
+int headerWordOfResampleMode(const std::string& mode, int vegasVersion)
+{
+    const ResampleNumbering n = resampleNumbering(vegasVersion);
+    if (mode == "smart") return 0;
+    if (mode == "force") return 1;
+    if (n == ResampleNumbering::Old) return mode == "off" ? 2 : -1;
+    if (n == ResampleNumbering::New) return mode == "optical" ? 2 : mode == "off" ? 3 : -1;
     return -1;
 }
 
