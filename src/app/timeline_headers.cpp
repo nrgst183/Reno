@@ -904,7 +904,7 @@ void TimelineWidget::Impl::paintCursor(QPainter& p, const QRect& clip)
 {
     const QRect c = QRect(headerW, 0, viewW(), std::max(0, lanesBottom())).intersected(clip);
     if (c.isEmpty()) return;
-    // the edit cursor, as VEGAS 2027 draws it: a white line edged in black either side, without a head, from the ruler
+    // the edit cursor, as VEGAS 18 draws it: a dark line like the playback cursor's but without a head, from the ruler
     // through the tracks (under the playback cursor where they meet)
     const double edit = editCursorTime();
     if (edit >= 0) {
@@ -912,9 +912,7 @@ void TimelineWidget::Impl::paintCursor(QPainter& p, const QRect& clip)
         if (ex >= headerW - 2 && ex <= lanesRight() + 2) {
             p.save();
             p.setClipRect(c);
-            const double h = lanesBottom() - kRulerTop;
-            p.fillRect(QRectF(ex - 1.0, kRulerTop, 3.0, h), QColor(8, 8, 8));
-            p.fillRect(QRectF(ex, kRulerTop, 1.0, h), QColor(255, 255, 255));
+            p.fillRect(QRectF(ex, kRulerTop, 1.0, lanesBottom() - kRulerTop), kCursorLine);
             p.restore();
         }
     }
