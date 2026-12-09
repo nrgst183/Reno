@@ -1,6 +1,7 @@
 // Painting the timeline: what a repaint covers, the ruler, tracks, events and envelopes.
 #include "timeline_internal.h"
 #include <array>
+#include <limits>
 
 namespace reno {
 namespace app {
@@ -521,6 +522,20 @@ void TimelineWidget::Impl::changed(int changes)
             if (timeDisplaySource() != TimeDisplaySource::Cursor || timeDisplayText() != paintedTimeText) part |= QRect(0, 0, headerW, kTopH);
         }
     }
+    // the edit cursor shown while playing: its strips where it was and where it is now, when it appears (play starts),
+    // goes (play stops) or moves (the timeline clicked while playing)
+    if (!all && (changes & (kCursor | kPlayback))) {
+        const double editNow = editCursorTime();
+        auto px = [&](double t) { return t < 0 ? std::numeric_limits<int>::min() : (int)std::floor(clampd(xAtF(t), -1e7, 1e7)); };
+        const int was = px(paintedEditCursor), now = px(editNow);
+        if (was != now) {
+            const bool onlyCursor = part.isEmpty() || cursorOnly;
+            const int h = q->height();
+            if (was != std::numeric_limits<int>::min()) part |= QRect(was - 2, 0, 5, h);
+            if (now != std::numeric_limits<int>::min()) part |= QRect(now - 2, 0, 5, h);
+            cursorOnly = onlyCursor;
+        }
+    }
     if (all) q->update();
     else if (!part.isEmpty()) {
         if (cursorOnly) q->updateCursor(part);
@@ -723,6 +738,7 @@ void TimelineWidget::Impl::paint(QPainter& p, const QRect& clip)
     paintCursor(p, clip);
     paintCorners(p, clip);
     paintedCursor = app.cursor();
+    paintedEditCursor = editCursorTime();
     paintedLoopA = app.loopStart;
     paintedTimeSel = app.timeSel();
     paintedLoopB = app.loopEnd;

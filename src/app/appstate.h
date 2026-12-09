@@ -302,7 +302,8 @@ public:
     MediaRange nextAddRange;
 
     // ---- editing commands that work on the selection
-    void splitAtCursor();
+    // 'at' >= 0: split there instead of at the cursor (the edit cursor while playing)
+    void splitAtCursor(double at = -1);
     // Detect Scenes: timeline times where the picture of a video event cuts (sensitivity 0..100), and a split at those times.
     std::vector<double> detectScenes(uint64_t eventId, int sensitivity = 50);
     int splitAtScenes(int sensitivity = 50);

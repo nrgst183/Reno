@@ -490,6 +490,7 @@ struct TimelineWidget::Impl {
     void buildLayer();
     void paintFromLayer(QPainter& p, const QRegion& region);
     double paintedCursor = -1;
+    double paintedEditCursor = -1; // the edit cursor last painted (-1 none); see editCursorTime
     QString paintedTimeText;    // the time display's text as last painted
     double paintedLoopA = 0, paintedLoopB = 0;
     bool paintedTimeSel = false;
@@ -1223,6 +1224,7 @@ struct TimelineWidget::Impl {
     void paintRuler(QPainter& p, const QRect& clip);
     int64_t rulerStepNow(double pps) const;
     void paintCursor(QPainter& p, const QRect& clip);
+    double editCursorTime() const;
 
     QString timeFormatName() const
     {

@@ -118,6 +118,9 @@ public:
     void jumpTo(double t);
     void toggle();
     bool playing() const { return playing_; }
+    // Where the edit cursor stands while playing, as VEGAS: the time play started from or the timeline was last clicked
+    // at (where Stop goes back to). -1 when stopped or during a cursor preview, which has none.
+    double editCursor() const { return playing_ && stopAt_ < 0 ? playStart_ : -1.0; }
     double position();
 
     // Plays at 'rate' times normal speed from where it is (from the cursor if stopped), backwards when negative;
