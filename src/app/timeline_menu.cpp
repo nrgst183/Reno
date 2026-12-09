@@ -52,7 +52,11 @@ void TimelineWidget::Impl::contextMenu(QContextMenuEvent* ev)
         }
         return;
     }
-    if (showMenu(hitTest(QPointF(ev->pos())), ev->globalPos(), timeAtF(ev->pos().x()))) ev->accept();
+    Hit h = hitTest(QPointF(ev->pos()));
+    // the headers' empty space below the last track: the same menu as the empty lanes beside it (Insert Audio Track,
+    // Insert Video Track)
+    if (h.part == Part::None && ev->pos().x() < headerW && ev->pos().y() >= kTopH && ev->pos().y() < lanesBottom()) h.part = Part::Lane;
+    if (showMenu(h, ev->globalPos(), timeAtF(ev->pos().x()))) ev->accept();
 }
 
 std::map<double, int> TimelineWidget::Impl::trackKeyTimes(const Track& t) const

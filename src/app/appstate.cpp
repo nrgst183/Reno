@@ -1380,7 +1380,7 @@ static void eraseEventsWhere(Project& p, Want want)
     }
 }
 
-void AppState::splitAtCursor()
+void AppState::splitAtCursor(double at)
 {
     // VEGAS's Edit > Split: at the cursor; with a time selection, at both of its ends. The selected events are split, and
     // with none selected every event under the cut, on all tracks. From the VEGAS results (RenoEdits ui_split_*): the cut is
@@ -1392,7 +1392,7 @@ void AppState::splitAtCursor()
         cuts.push_back(loopStart);
         cuts.push_back(loopEnd);
     } else {
-        cuts.push_back(cursor_);
+        cuts.push_back(at >= 0 ? at : cursor_);
     }
     const bool all = selection_.empty();
     auto targets = [&](const Project& p, double t, const std::set<uint64_t>& sel) {

@@ -25,6 +25,7 @@ QColor kDimText(160, 160, 160);
 QColor kSnapLine(70, 170, 255);
 QColor kDrop(255, 196, 61);
 QColor kCursorLine(8, 8, 8);
+QColor kPlayCursorLine(212, 212, 212);
 QColor kRulerBg(55, 55, 55);
 QColor kRulerText(214, 214, 214);
 QColor kLoopOn(240, 228, 20);

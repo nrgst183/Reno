@@ -668,6 +668,8 @@ void TimelineWidget::Impl::paintFromLayer(QPainter& p, const QRegion& region)
         p.restore();
     }
     paintedCursor = app.cursor();
+    paintedEditCursor = editCursorTime();
+    paintedPlaying = playingNow();
     paintedLoopA = app.loopStart;
     paintedTimeSel = app.timeSel();
     paintedLoopB = app.loopEnd;
