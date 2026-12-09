@@ -307,6 +307,8 @@ QString shimAssembly(QWidget* parent, QString* error)
         return QString();
     }
     QCryptographicHash hash(QCryptographicHash::Sha1);
+    // (the "2": assemblies compiled before the fix below named themselves ScriptPortal.Vegas.tmp; they are not reused)
+    hash.addData(QByteArrayLiteral("2"));
     for (const QString& src : srcs) {
         QFile f(src);
         if (!f.open(QIODevice::ReadOnly)) { *error = "Reno's ScriptPortal.Vegas source could not be read: " + src; return QString(); }
@@ -321,8 +323,12 @@ QString shimAssembly(QWidget* parent, QString* error)
     QString csc = windir + "/Microsoft.NET/Framework64/v4.0.30319/csc.exe";
     if (!QFileInfo::exists(csc)) csc = windir + "/Microsoft.NET/Framework/v4.0.30319/csc.exe";
     if (!QFileInfo::exists(csc)) { *error = "The .NET Framework 4's C# compiler (csc.exe) was not found in " + windir + "\\Microsoft.NET."; return QString(); }
-    QDir().mkpath(dir);
-    const QString tmp = dir + "/ScriptPortal.Vegas.tmp.dll";
+    // compiled in a folder of its own under its final name, then moved beside: the compiler names the assembly after the
+    // file, and scripts look for ScriptPortal.Vegas (compiled as ScriptPortal.Vegas.tmp.dll, every script failed to load it)
+    const QString building = dir + "/building";
+    QDir(building).removeRecursively();
+    QDir().mkpath(building);
+    const QString tmp = building + "/ScriptPortal.Vegas.dll";
     QProcess p;
     p.setProcessChannelMode(QProcess::MergedChannels);
     QApplication::setOverrideCursor(Qt::WaitCursor);
@@ -340,7 +346,9 @@ QString shimAssembly(QWidget* parent, QString* error)
         return QString();
     }
     QFile::remove(dll);
-    if (!QFile::rename(tmp, dll)) { *error = "Could not write " + dll; return QString(); }
+    const bool moved = QFile::rename(tmp, dll);
+    QDir(building).removeRecursively();
+    if (!moved) { *error = "Could not write " + dll; return QString(); }
     (void)parent;
     return dll;
 #else

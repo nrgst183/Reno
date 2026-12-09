@@ -108,6 +108,9 @@ private:
         bool native = false;
         int rate = 0;
         std::shared_ptr<vegasfiles::PeakBuilder> builder;
+        // the file's other channels, a waveform each (an event draws a row per channel): filled from the same read of
+        // the file, so all the rows come in together instead of one after the other
+        std::vector<Wave> also;
     };
     struct Shared {
         std::mutex mutex;
@@ -127,6 +130,9 @@ private:
             uint64_t user = 0;
             int first = -1, count = 0, rate = 0, frames = 0;
             int64_t start = 0;
+            // not empty: a channel pair read for two rows at once, each channel handed to its own row (these keys, in
+            // channel order)
+            std::vector<std::tuple<int, int, int>> rows;
         };
         std::deque<DetailJob> details;
         std::vector<std::pair<std::tuple<int, int, int>, std::shared_ptr<const WaveDetail>>> detailsDone;
@@ -152,7 +158,7 @@ private:
     static bool loadPeakFile(Wave& w);
     static void chooseNative(Wave& w);
     static bool nativeStep(Wave& w, MediaPool& pool, std::vector<float>& l, std::vector<float>& r);
-    static void keepNative(const Wave& w);
+    static bool keepNative(const Wave& w);
 
     static const char* peaksMagic() { return "RenoPeaks1"; }
 

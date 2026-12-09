@@ -29,6 +29,12 @@ public class TP : ISignatureTypeProvider<string, object> {
     public string GetTypeFromSpecification(MetadataReader rr, object c, TypeSpecificationHandle h, byte k){return rr.GetTypeSpecification(h).DecodeSignature(this,c);}
 }
 public static class Dumper {
+  // an event's handler type, as the other members' types are written (System.EventHandler, RenderStatusEventHandler)
+  static string HandlerType(MetadataReader r, EntityHandle h) {
+    if(h.Kind==HandleKind.TypeDefinition) return r.GetString(r.GetTypeDefinition((TypeDefinitionHandle)h).Name);
+    if(h.Kind==HandleKind.TypeReference){var t=r.GetTypeReference((TypeReferenceHandle)h); return r.GetString(t.Namespace)+"."+r.GetString(t.Name);}
+    return "System.EventHandler";
+  }
   public static string Run(string path) {
     var sb=new StringBuilder();
     using(var fs=File.OpenRead(path)) using(var pe=new PEReader(fs)) {
@@ -56,7 +62,7 @@ public static class Dumper {
           var sig=p.DecodeSignature(tp,null);
           string idx=sig.ParameterTypes.Length>0?"["+string.Join(",",sig.ParameterTypes)+"]":"";
           sb.AppendLine("  prop "+st+sig.ReturnType+" "+r.GetString(p.Name)+idx+" {"+(g?" get;":"")+(s?" set;":"")+" }");}
-        foreach(var eh in t.GetEvents()){var e=r.GetEventDefinition(eh); var a=e.GetAccessors(); accessors.Add(a.Adder); accessors.Add(a.Remover); sb.AppendLine("  event "+r.GetString(e.Name));}
+        foreach(var eh in t.GetEvents()){var e=r.GetEventDefinition(eh); var a=e.GetAccessors(); accessors.Add(a.Adder); accessors.Add(a.Remover); sb.AppendLine("  event "+r.GetString(e.Name)+" "+HandlerType(r,e.Type));}
         foreach(var mh in t.GetMethods()){ if(accessors.Contains(mh)) continue; var m=r.GetMethodDefinition(mh);
           var acc=m.Attributes&MethodAttributes.MemberAccessMask; if(acc!=MethodAttributes.Public && acc!=MethodAttributes.Family) continue;
           var sig=m.DecodeSignature(tp,null); var names=m.GetParameters().Select(x=>r.GetParameter(x)).Where(x=>x.SequenceNumber>0).OrderBy(x=>x.SequenceNumber).Select(x=>r.GetString(x.Name)).ToList();

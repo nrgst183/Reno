@@ -230,11 +230,15 @@ if(RENO_WITH_APP AND TARGET reno_media)
     else()
       set(_renodata $<TARGET_FILE_DIR:reno>)
     endif()
-    add_custom_command(TARGET reno POST_BUILD
+    # (a step of every build, not of reno's link: a changed .cs is copied even when reno.exe itself is up to date;
+    # copy_if_different leaves files that are already current alone)
+    add_custom_target(reno_data ALL
       COMMAND ${CMAKE_COMMAND} -E make_directory ${_renodata}/scripting "${_renodata}/Script Menu"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RENO_SCRIPTING_FILES} ${_renodata}/scripting
       COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/README.md ${_renodata}
+      COMMENT "Reno's scripting sources and read-me beside reno"
       VERBATIM)
+    add_dependencies(reno_data reno)
 
     # Windows: Qt's and FFmpeg's DLLs next to reno.exe, so it runs from the build folder and the debugger
     if(WIN32 AND RENO_DEPLOY AND NOT CMAKE_CROSSCOMPILING)

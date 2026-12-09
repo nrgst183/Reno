@@ -666,8 +666,8 @@ namespace ScriptPortal.Vegas
         public bool ResumePlaybackOnScriptExit { set { } }
         public bool UnloadScriptDomainOnScriptExit { set { } }
 
-        public event EventHandler ProjectOpening, ProjectOpened, ProjectClosed, RenderStarted, RenderProgress, RenderFinished, AppInitialized,
-            AppActivated, AppDeactivate, ProjectSaving, ProjectSaved, MissingMedia, TrackCountChanged, TrackStateChanged, TrackEventCountChanged,
+        public event EventHandler ProjectOpened, ProjectClosed, RenderStarted, AppInitialized,
+            AppActivated, AppDeactivate, ProjectSaving, ProjectSaved, TrackCountChanged, TrackStateChanged, TrackEventCountChanged,
             TrackEventStateChanged, TrackEventTimeChanged, MarkersChanged, MediaPoolChanged, RulerFormatChanged, PlaybackStarted, PlaybackStopped,
             ProjectPropsChanged, TrackEventDataChanged, PreviewStopped;
 

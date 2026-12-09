@@ -25,8 +25,33 @@ public class EntryPoint
             TimecodeTests();
             Editing();
             Dialogs();
+            Events();
         }
         vegas.DebugOut("API TEST OK " + checks + " checks");
+    }
+
+    // Vegas's events with VEGAS's own handler types: a compiled script or extension subscribes with exactly these
+    void Events()
+    {
+        ProjectOpeningEventHandler opening = delegate(object sender, ProjectOpeningEventArgs e) { };
+        MissingMediaEventHandler missing = delegate(object sender, MissingMediaEventArgs e) { };
+        RenderStatusEventHandler status = delegate(object sender, RenderStatusEventArgs e) { };
+        EventHandler plain = delegate(object sender, EventArgs e) { };
+        vegas.ProjectOpening += opening;
+        vegas.MissingMedia += missing;
+        vegas.RenderProgress += status;
+        vegas.RenderFinished += status;
+        vegas.RenderStarted += plain;
+        vegas.ProjectOpening -= opening;
+        vegas.MissingMedia -= missing;
+        vegas.RenderProgress -= status;
+        vegas.RenderFinished -= status;
+        vegas.RenderStarted -= plain;
+        Check(typeof(Vegas).GetEvent("ProjectOpening").EventHandlerType == typeof(ProjectOpeningEventHandler), "ProjectOpening's handler type");
+        Check(typeof(Vegas).GetEvent("MissingMedia").EventHandlerType == typeof(MissingMediaEventHandler), "MissingMedia's handler type");
+        Check(typeof(Vegas).GetEvent("RenderProgress").EventHandlerType == typeof(RenderStatusEventHandler), "RenderProgress's handler type");
+        Check(typeof(Vegas).GetEvent("RenderFinished").EventHandlerType == typeof(RenderStatusEventHandler), "RenderFinished's handler type");
+        Check(typeof(Vegas).GetEvent("ProjectOpened").EventHandlerType == typeof(EventHandler), "ProjectOpened's handler type");
     }
 
     // Vegas.FileUtilities (the test's Windows Forms answers from RENO_TEST_FOLDER / RENO_TEST_SAVE_PATH)

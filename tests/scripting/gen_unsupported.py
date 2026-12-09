@@ -174,7 +174,12 @@ def generate(vegas, reno):
                 nm += 1
             elif m.startswith('event '):
                 if is_iface: continue
-                lines.append('        public event EventHandler %s;' % m.split()[1])
+                # with VEGAS's handler type (a compiled script or extension subscribes with exactly that); a listing
+                # made before the dump wrote the type, or a type Reno lacks, gets EventHandler
+                parts = m.split()
+                typ = cstype(parts[2], gen) if len(parts) > 2 else None
+                if typ in (None, 'System.EventHandler'): typ = 'EventHandler'
+                lines.append('        public event %s %s;' % (typ, parts[1]))
                 nm += 1
             elif m.startswith('field '):
                 mm = re.match(r'field (static )?(\S+) (\w+)( = (.*))?$', m)

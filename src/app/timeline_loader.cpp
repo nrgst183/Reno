@@ -82,24 +82,43 @@ std::shared_ptr<Peaks> Loader::peaks(int user, const MediaItem& m, int first, in
     }
     const double seconds = std::min(info.duration, 12.0 * 3600.0);
     if (info.hasAudio && seconds > 0) {
-        pk = std::make_shared<Peaks>();
-        int64_t n = std::max<int64_t>(1, (int64_t)std::ceil(seconds * kPeakPerSecond));
-        for (;;) {
-            Peaks::Level l;
-            l.lo.assign((size_t)n, 0);
-            l.hi.assign((size_t)n, 0);
-            pk->levels.push_back(std::move(l));
-            if (n <= 64) break;
-            n = (n + kPeakStep - 1) / kPeakStep;
-        }
-        Wave w;
-        w.media = lightCopy(m);
-        w.media.info = info;
-        w.user = ((uint64_t)(unsigned)user << 8) | (uint64_t)(first + 1);
-        w.first = first;
-        w.count = count;
-        w.peaks = pk;
-        w.done.assign(pk->levels.size(), 0);
+        auto makePeaks = [&] {
+            auto p = std::make_shared<Peaks>();
+            int64_t n = std::max<int64_t>(1, (int64_t)std::ceil(seconds * kPeakPerSecond));
+            for (;;) {
+                Peaks::Level l;
+                l.lo.assign((size_t)n, 0);
+                l.hi.assign((size_t)n, 0);
+                p->levels.push_back(std::move(l));
+                if (n <= 64) break;
+                n = (n + kPeakStep - 1) / kPeakStep;
+            }
+            return p;
+        };
+        auto makeWave = [&](int f, int c, const std::shared_ptr<Peaks>& p) {
+            Wave w;
+            w.media = lightCopy(m);
+            w.media.info = info;
+            w.user = ((uint64_t)(unsigned)user << 8) | (uint64_t)(f + 1);
+            w.first = f;
+            w.count = c;
+            w.peaks = p;
+            w.done.assign(p->levels.size(), 0);
+            return w;
+        };
+        pk = makePeaks();
+        Wave w = makeWave(first, count, pk);
+        // one channel of a file of several (an event draws a row per channel): the other rows are made now too, and
+        // filled from the same read of the file, so both sides of a stereo file come in together
+        const int nch = std::min(info.channels, 8);
+        if (first >= 0 && count == 1 && nch >= 2 && first < nch)
+            for (int c = 0; c < nch; ++c) {
+                const std::tuple<int, int, int> other(user, c, 1);
+                if (c == first || peaks_.count(other)) continue;
+                std::shared_ptr<Peaks> p = makePeaks();
+                w.also.push_back(makeWave(c, 1, p));
+                peaks_[other] = p;
+            }
         {
             std::lock_guard<std::mutex> lk(s_->mutex);
             s_->waves.push_back(std::move(w));
@@ -115,6 +134,16 @@ std::shared_ptr<const WaveDetail> Loader::detail(int user, const MediaItem& m, i
     if (first < 0) count = 0;
     if (rate <= 0 || frames <= 0) return nullptr;
     const std::tuple<int, int, int> key(user, first, count);
+    // one channel of a file of several: its pair (left and right) is read together and each row gets its own, so the
+    // rows show the samples at the same moment instead of one after the other
+    int readFirst = first, readCount = count;
+    std::vector<std::tuple<int, int, int>> rows;
+    const int nch = std::min(channels(m), 8);
+    if (first >= 0 && count == 1 && nch >= 2 && first < nch && (first & ~1) + 1 < nch) {
+        readFirst = first & ~1;
+        readCount = 2;
+        rows = {std::make_tuple(user, readFirst, 1), std::make_tuple(user, readFirst + 1, 1)};
+    }
     for (auto it = details_.begin(); it != details_.end(); ++it) {
         const WaveDetail& d = *it->detail;
         if (it->key == key && d.rate == rate && start >= d.start && start + frames <= d.start + (int64_t)d.l.size()) {
@@ -129,17 +158,20 @@ std::shared_ptr<const WaveDetail> Loader::detail(int user, const MediaItem& m, i
     // half as much again either side, so scrolling a little needs no new read
     const int64_t from = std::max<int64_t>(0, start - frames / 2);
     const int n = (int)std::min<int64_t>(frames * 2LL + 2, 64LL * 1024 * 1024);
-    asked.emplace_back(rate, from, n);
+    if (rows.empty()) asked.emplace_back(rate, from, n);
+    else
+        for (const auto& k : rows) detailAsked_[k].emplace_back(rate, from, n);
     Shared::DetailJob j;
     j.key = key;
     j.media = lightCopy(m);
     // a reader of its own, so reading here doesn't move the reader the waveform is read with
-    j.user = (1ULL << 40) | ((uint64_t)(unsigned)user << 8) | (uint64_t)(first + 1);
-    j.first = first;
-    j.count = count;
+    j.user = (1ULL << 40) | ((uint64_t)(unsigned)user << 8) | (uint64_t)(readFirst + 1);
+    j.first = readFirst;
+    j.count = readCount;
     j.rate = rate;
     j.start = from;
     j.frames = n;
+    j.rows = rows;
     std::vector<Shared::DetailJob> dropped;
     {
         std::lock_guard<std::mutex> lk(s_->mutex);
@@ -150,10 +182,11 @@ std::shared_ptr<const WaveDetail> Loader::detail(int user, const MediaItem& m, i
             s_->details.pop_front();
         }
     }
-    for (const Shared::DetailJob& d : dropped) {
-        std::vector<std::tuple<int, int64_t, int>>& v = detailAsked_[d.key];
-        v.erase(std::remove(v.begin(), v.end(), std::make_tuple(d.rate, d.start, d.frames)), v.end());
-    }
+    for (const Shared::DetailJob& d : dropped)
+        for (const auto& k : d.rows.empty() ? std::vector<std::tuple<int, int, int>>{d.key} : d.rows) {
+            std::vector<std::tuple<int, int64_t, int>>& v = detailAsked_[k];
+            v.erase(std::remove(v.begin(), v.end(), std::make_tuple(d.rate, d.start, d.frames)), v.end());
+        }
     s_->cv.notify_one();
     return nullptr;
 }
@@ -463,15 +496,17 @@ bool Loader::nativeStep(Wave& w, MediaPool& pool, std::vector<float>& l, std::ve
         b.add(ch, n);
         if (b.given() < frames) {
             fillFromPeakFile(w, b.peaks(), b.blocksDone(), false);
+            for (Wave& a : w.also) fillFromPeakFile(a, b.peaks(), b.blocksDone(), false);
             return false;
         }
     }
     fillFromPeakFile(w, b.peaks(), b.blocksDone(), true);
+    for (Wave& a : w.also) fillFromPeakFile(a, b.peaks(), b.blocksDone(), true);
     return true;
 }
 
 // Keeps a VEGAS-style waveform in a .sfk beside the media; where that can't be written (read-only folder), in Reno's cache.
-void Loader::keepNative(const Wave& w)
+bool Loader::keepNative(const Wave& w)
 {
     bool kept = false;
     // Only files of one or two channels go into a .sfk: no .sfk of more channels made by VEGAS has been seen, so how
@@ -481,6 +516,7 @@ void Loader::keepNative(const Wave& w)
         kept = vegasfiles::writePeakFile(vegasfiles::peakFilePath(w.media.path), pf);
     }
     if (!kept && !w.cacheFile.isEmpty()) savePeaks(w);
+    return kept;
 }
 
 bool Loader::loadPeaks(Wave& w)
@@ -557,8 +593,19 @@ void Loader::run(std::shared_ptr<Shared> s, MediaPool* pool)
                 d->l.assign((size_t)dj.frames, 0.f);
                 d->r.assign((size_t)dj.frames, 0.f);
                 pool->audio(dj.user, dj.media, dj.start, dj.frames, dj.rate, d->l.data(), d->r.data(), dj.first, dj.count);
+                std::vector<std::pair<std::tuple<int, int, int>, std::shared_ptr<const WaveDetail>>> out;
+                if (dj.rows.size() == 2) {
+                    // each row its own channel (as a one-channel read gives it: the same samples left and right)
+                    auto right = std::make_shared<WaveDetail>(*d);
+                    d->r = d->l;
+                    right->l = right->r;
+                    out.emplace_back(dj.rows[0], std::move(d));
+                    out.emplace_back(dj.rows[1], std::move(right));
+                } else {
+                    out.emplace_back(dj.key, std::move(d));
+                }
                 lk.lock();
-                s->detailsDone.emplace_back(dj.key, std::move(d));
+                for (auto& o : out) s->detailsDone.push_back(std::move(o));
                 lk.unlock();
                 wake(s);
                 continue;
@@ -597,21 +644,39 @@ void Loader::run(std::shared_ptr<Shared> s, MediaPool* pool)
                 std::lock_guard<std::mutex> lk(s->mutex);
                 rebuild = s->rebuild;
             }
-            if (!rebuild && loadPeakFile(*wave)) {
+            // from VEGAS's peak file or Reno's cache when there is one (true: nothing to read)
+            auto fromFiles = [&](Wave& w) {
+                if (!rebuild && loadPeakFile(w)) return true;
+                const std::string sig = cacheable(w.media) ? sigs.get(w.media.path) : std::string();
+                if (!sig.empty())
+                    w.cacheFile = mediacache::fileFor("peaks", sig + strfmt("|%d|%d|%d|%d|%d|%zu", w.first, w.count, kPeakRate, kPeakBucket, kPeakStep,
+                                                                             w.peaks->levels[0].lo.size()), ".rpk");
+                return !rebuild && !w.cacheFile.isEmpty() && loadPeaks(w);
+            };
+            std::vector<Wave> also;
+            also.swap(wave->also);
+            const bool loaded = fromFiles(*wave);
+            if (!loaded) chooseNative(*wave);
+            std::vector<Wave> alone;       // the other rows that can't come from this read: each read on its own
+            for (Wave& a : also) {
+                if (fromFiles(a)) continue;
+                if (!loaded && wave->native) {
+                    a.native = true;
+                    a.rate = wave->rate;
+                    wave->also.push_back(std::move(a));
+                } else {
+                    alone.push_back(std::move(a));
+                }
+            }
+            if (!alone.empty()) {
+                std::lock_guard<std::mutex> lk(s->mutex);
+                for (auto it = alone.rbegin(); it != alone.rend(); ++it) s->waves.push_front(std::move(*it));
+            }
+            if (loaded) {
                 wave.reset();
                 wake(s);
                 continue;
             }
-            const std::string sig = cacheable(wave->media) ? sigs.get(wave->media.path) : std::string();
-            if (!sig.empty())
-                wave->cacheFile = mediacache::fileFor("peaks", sig + strfmt("|%d|%d|%d|%d|%d|%zu", wave->first, wave->count, kPeakRate, kPeakBucket, kPeakStep,
-                                                                             wave->peaks->levels[0].lo.size()), ".rpk");
-            if (!rebuild && !wave->cacheFile.isEmpty() && loadPeaks(*wave)) {
-                wave.reset();
-                wake(s);
-                continue;
-            }
-            chooseNative(*wave);
         }
         if (thumb) {
             Done d;
@@ -649,8 +714,14 @@ void Loader::run(std::shared_ptr<Shared> s, MediaPool* pool)
         const bool finished = wave->native ? nativeStep(*wave, *pool, l, r) : waveStep(*wave, *pool, l, r);
         if (finished) {
             if (!wave->failed && nestedEffectsLeftOut() == wave->leftOut) {
-                if (wave->native) keepNative(*wave);
-                else if (!wave->cacheFile.isEmpty()) savePeaks(*wave);
+                if (wave->native) {
+                    // (a .sfk holds all the channels: the other rows are in it too)
+                    if (!keepNative(*wave))
+                        for (const Wave& a : wave->also)
+                            if (!a.cacheFile.isEmpty()) savePeaks(a);
+                } else if (!wave->cacheFile.isEmpty()) {
+                    savePeaks(*wave);
+                }
             }
             wave.reset();
         }
