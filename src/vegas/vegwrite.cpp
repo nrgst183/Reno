@@ -799,6 +799,7 @@ OutNode Writer::media()
 {
     OutNode list = listNode(G::MediaList);
     std::set<uint64_t> done;
+    std::set<uint32_t> copied;      // the file's records of File / Generated media written above
     if (po_) {
         for (const auto& r : po_->media) {
             if (!r.chunk) continue;
@@ -833,6 +834,7 @@ OutNode Writer::media()
                 const auto* o = vegOriginAs<VegMediaOrigin>(m->veg, VegOrigin::MediaK);
                 if (!o || o->vegId != r.vegId) break;
                 done.insert(m->id);
+                copied.insert(r.vegId);
                 mediaVegId[m->id] = r.vegId;
                 const MediaItem& was = o->asRead;
                 bool same = m->path == was.path && m->name == was.name;
@@ -868,6 +870,23 @@ OutNode Writer::media()
         if (done.count(m.id)) continue;
         const auto* o = originOf<VegMediaOrigin>(m.veg, VegOrigin::MediaK);
         if (o && !o->vegId && !fileRecord_.count(m.id)) continue;   // only subclips are needed, and they are written
+        if (o && o->vegId && o->chunk && !m.generated && !copied.count(o->vegId)) {
+            // read from this file but its record not written above: written here (at the place the item says), so
+            // the events using it still find it rather than the media going missing from the file
+            copied.insert(o->vegId);
+            done.insert(m.id);
+            fileRecord_[m.id] = o->vegId;
+            writtenRecords_.insert(o->vegId);
+            mediaVegId[m.id] = o->vegId;
+            MediaParts parts;
+            if (m.path != o->asRead.path && splitMedia(o->chunk->data, parts)) {
+                parts.path = utf16(vegasPath(m.path), true);
+                list.kids.push_back(chunkNode(G::Media, joinMedia(parts)));
+            } else {
+                list.kids.push_back(copyNode(*o->chunk));
+            }
+            continue;
+        }
         const uint32_t id = fileRecordFor(m);
         if (id) mediaVegId[m.id] = id;
     }
@@ -1082,6 +1101,7 @@ void adoptOrigins(Project& p, const Project& q, const std::map<uint64_t, uint32_
     for (const auto& m : q.media)
         if (const auto* o = vegOriginAs<VegMediaOrigin>(m.veg, VegOrigin::MediaK))
             if (o->vegId) qByRecord[o->vegId] = &m;
+    std::map<uint64_t, uint64_t> qToP;      // q's media ids -> p's
     for (auto& m : p.media) {
         m.veg.reset();
         m.generator.veg.reset();
@@ -1095,6 +1115,7 @@ void adoptOrigins(Project& p, const Project& q, const std::map<uint64_t, uint32_
             for (const auto& x : q.media)
                 if (!x.generated && toLower(x.path) == toLower(m.path)) { qm = &x; break; }
         if (!qm || qm->generated != m.generated) continue;
+        qToP[qm->id] = m.id;
         // the item as it is now is what its record says (where Reno found the file is where the reader would)
         if (const auto* o = vegOriginAs<VegMediaOrigin>(qm->veg, VegOrigin::MediaK)) {
             auto c = std::make_shared<VegMediaOrigin>(*o);
@@ -1104,6 +1125,17 @@ void adoptOrigins(Project& p, const Project& q, const std::map<uint64_t, uint32_
             m.veg = c;
         }
         if (m.generated) m.generator.veg = qm->generator.veg;
+    }
+    // the file's media records say which MediaItem each was read into by q's ids, which need not be p's (a project
+    // never saved before numbers its media as it went): renumbered to p's, or the next save would not find the
+    // records of p's media and leave them out of the file while its events still use them
+    if (const auto* po = vegOriginAs<VegProjectOrigin>(q.veg, VegOrigin::ProjectK)) {
+        auto c = std::make_shared<VegProjectOrigin>(*po);
+        for (auto& r : c->media) {
+            auto f = qToP.find(r.renoId);
+            r.renoId = f != qToP.end() ? f->second : 0;
+        }
+        p.veg = c;
     }
     // tracks and events in order (the writer writes every track and event in the project's order)
     auto fxChain = [](FxChain& pc, const FxChain& qc) {
