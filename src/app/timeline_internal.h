@@ -1680,6 +1680,7 @@ struct TimelineWidget::Impl {
     bool panTypeMenu(QMenu& menu, uint64_t id);
     void busChoiceMenu(QMenu& menu, uint64_t id);
     void trackMenu(QMenu& menu, const Hit& h, bool lane, double time);
+    void recordInputMenu(QMenu& menu, const Track& t);
     bool eventMenu(QMenu& menu, const Hit& h, double time);
     void eventSwitchesMenu(QMenu& menu, const Event& e, bool video, const std::set<uint64_t>& sel);
     void eventTakeMenu(QMenu& menu, const Event& e, uint64_t id, const std::set<uint64_t>& sel);

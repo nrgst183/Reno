@@ -1006,6 +1006,7 @@ void TimelineWidget::Impl::trackHamburger(QMenu& menu, uint64_t id)
         add(menu, "Track Motion", [this, id] { if (q->onTrackMotion) q->onTrackMotion(id); }, (bool)q->onTrackMotion);
     } else {
         if (q->onArmTrack) toggleItem(menu, "Arm for Record", app.armedTracks.count(id) != 0, [this, id] { if (q->onArmTrack) q->onArmTrack(id); });
+        recordInputMenu(menu, *t);
         const bool inv = t->invertPhase;
         toggleItem(menu, "Invert Track Phase", inv, [this, id, inv] {
             app.edit("Invert Phase", [&](Project& p) { if (Track* o = p.findTrack(id)) o->invertPhase = !inv; });
