@@ -151,7 +151,7 @@ void buildProject()
         V2 = p.tracks[1].id;
         V3 = p.tracks[2].id;
     });
-    st().setCursor(1.0);
+    st().setCursor(0.0);     // at the first keyframe: changes go to it (elsewhere they add keyframes)
 }
 
 }  // namespace
