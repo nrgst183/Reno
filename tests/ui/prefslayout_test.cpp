@@ -11,6 +11,7 @@
 #include "layoutcmp.h"
 #include "uitestlib.h"
 #include <QApplication>
+#include <cmath>
 #include <QDialog>
 #include <QDir>
 #include <QFileInfo>
@@ -49,14 +50,24 @@ int main(int argc, char** argv)
         check(have == want, "VEGAS's 14 tabs in its order, then Reno's own", have.join(", ").toStdString());
         // Reno's tab rows are 8 px taller each than VEGAS's (easier to hit), so the dialog and everything under the tabs is 24 px lower
         const int taller = 24;
-        check(d->width() == 433 && d->height() == 654 + taller, "the dialog is VEGAS's 435 x 686 with its frame (and taller tabs)",
+        // With a font wider than VEGAS's Segoe UI the pages are scaled across so the texts fit (1 with Segoe UI): the
+        // dialog is wider by that much and VEGAS's positions and widths are compared scaled the same way
+        const double scale = d->property("pageScale").isValid() ? d->property("pageScale").toDouble() : 1.0;
+        const int wider = (int)std::lround(413 * scale) - 413;
+        check(scale >= 1.0 && scale <= 1.5, "the pages are VEGAS's, or scaled across by at most half again", std::to_string(scale));
+        check(d->width() == 433 + wider && d->height() == 654 + taller, "the dialog is VEGAS's 435 x 686 with its frame (and taller tabs; wider by the scale)",
               QString("%1x%2").arg(d->width()).arg(d->height()).toStdString());
         for (int k = 0; tabs && k < tabs->count() - 1; ++k) {
             tabs->setCurrentIndex(k);
             uitest::settle(60);
             QWidget* page = tabs->widget(k);
             const QString section = QString("tab %1 ").arg(k + 1) + tabs->tabText(k).replace("&&", "&");
-            const auto wantCells = layoutcmp::readSection(ref, section);
+            auto wantCells = layoutcmp::readSection(ref, section);
+            for (auto& c : wantCells) {
+                // (the page starts 11 px in from the window's left)
+                const int left = 11 + (int)std::lround((c.r.x() - 11) * scale), right = 11 + (int)std::lround((c.r.x() + c.r.width() - 11) * scale);
+                c.r = QRect(left, c.r.y(), right - left, c.r.height());
+            }
             QWidget* area = page->findChild<QWidget*>("pageArea");
             const auto haveCells = layoutcmp::collect(area ? area : page, d, QPoint(1, 31 - taller));
             const auto res = layoutcmp::compare(wantCells, haveCells, 2);
