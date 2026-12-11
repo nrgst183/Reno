@@ -2261,6 +2261,7 @@ void TimelineWidget::Impl::paintLanes(QPainter& p, const QRect& clip)
         if (tr.mute || (pr.anySolo(tr.type) && !tr.solo)) p.fillRect(QRect(c.left(), y, c.width(), r.h - 1), QColor(30, 30, 30, 140));
         paintTrackKeys(p, r, tr, c);
     }
+    paintLiveRecording(p, c);
     for (const EnvLane& L : envLanes()) drawEnvelope(p, L, c);
     // the loop region's edges down through the tracks: navy while looping is on (as VEGAS 18, selected or not), faint
     // white for a time selection with looping off
@@ -2346,6 +2347,93 @@ void TimelineWidget::Impl::paintVoidGhosts(QPainter& p, const QRect& c)
         }
     }
     p.restore();
+}
+
+// A recording in progress: what it has put down so far on each armed track, drawn as an event growing as the sound
+// comes in, its waveform from the recorder's live peaks (the file itself is put on the timeline when recording stops).
+void TimelineWidget::Impl::paintLiveRecording(QPainter& p, const QRect& c)
+{
+    if (!q->recorder || !q->recorder->recording()) return;
+    const QRect lanes = lanesRect();
+    for (const Recorder::LiveTake& t : q->recorder->liveTakes()) {
+        const Row* row = rowOf(t.track);
+        if (!row || row->h <= 0 || !t.peaks || t.end <= t.start) continue;
+        Event e;
+        e.start = t.start;
+        e.length = t.end - t.start;
+        const QRectF r = eventRect(*row, e);
+        // only the part in the view (as drawEvent), so a part repainted on its own looks as in a whole repaint
+        const QRectF v(QPointF(std::max(r.left(), lanes.left() - 16.0), r.top()), QPointF(std::min(r.right(), lanes.right() + 16.0), r.bottom()));
+        if (v.width() <= 0 || v.right() < c.left() - 2 || v.left() > c.right() + 2) continue;
+        const RowLook look = rowLook(*row);
+        p.save();
+        p.setClipRect(v.intersected(QRectF(c)));
+        p.fillRect(v, look.body);
+        const double titleH = eventTitleH(r);
+        if (titleH >= 8.0 && v.width() > 40.0) {
+            p.setFont(smallFont);
+            p.setPen(look.title);
+            p.drawText(QRectF(v.left() + 4.0, v.top(), v.width() - 6.0, titleH), Qt::AlignVCenter | Qt::AlignLeft, "Recording");
+        }
+        const QRectF content(v.left(), v.top() + titleH, v.width(), v.height() - titleH);
+        const double mid = std::floor(content.center().y()) + 0.5;
+        p.setPen(QColor(look.wave.red(), look.wave.green(), look.wave.blue(), 70));
+        p.drawLine(QPointF(content.left(), mid), QPointF(content.right(), mid));
+        const double amp = (content.height() * 0.5 - 1.0) * waveZoom / 127.0;
+        const int x0 = (int)std::ceil(std::max(content.left(), (double)c.left() - 1.0)), x1 = (int)std::floor(std::min(content.right(), (double)c.right() + 1.0));
+        QVector<QLineF> lines;
+        lines.reserve(std::max(0, x1 - x0 + 1));
+        for (int x = x0; x <= x1; ++x) {
+            // the stretch of the recording column x covers, in peaks
+            const double a = (t.fileStart + timeAtF(x) - t.start) * LivePeaks::kPerSecond;
+            const double b = (t.fileStart + timeAtF(x + 1) - t.start) * LivePeaks::kPerSecond;
+            const int64_t ia = (int64_t)std::floor(a), ib = std::max(ia + 1, (int64_t)std::floor(b));
+            int lo = 0, hi = 0;
+            if (!t.peaks->range(ia, ib, lo, hi)) continue;
+            const double ya = std::max(content.top(), mid - hi * amp), yb = std::min(content.bottom(), mid - lo * amp);
+            lines.push_back(QLineF(x + 0.5, std::min(ya, mid - 0.5), x + 0.5, std::max(yb, mid + 0.5)));
+        }
+        p.setPen(look.wave);
+        p.drawLines(lines);
+        // a red rim: being recorded
+        p.setRenderHint(QPainter::Antialiasing, false);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(220, 50, 50), 1.0));
+        p.drawRect(v.adjusted(0.5, 0.5, -0.5, -1.5));
+        p.restore();
+    }
+}
+
+// Repaints what the recording in progress has added since the last look (the whole of it when it starts over: a new
+// pass while looping, or recording stopped).
+void TimelineWidget::Impl::liveTick()
+{
+    std::vector<Recorder::LiveTake> now;
+    if (q->recorder && q->recorder->recording()) now = q->recorder->liveTakes();
+    else liveTimer->stop();
+    const QRect lanes = lanesRect();
+    QRegion dirty;
+    auto add = [&](uint64_t track, double a, double b) {
+        const Row* row = rowOf(track);
+        if (!row || row->h <= 0) return;
+        const double xa = clampd(xAtF(a) - 3.0, lanes.left() - 20.0, lanes.right() + 20.0);
+        const double xb = clampd(xAtF(b) + 3.0, lanes.left() - 20.0, lanes.right() + 20.0);
+        if (xb > xa) dirty |= QRect((int)std::floor(xa), rowTop(*row), (int)std::ceil(xb - xa) + 1, row->h).intersected(lanes);
+    };
+    for (const Recorder::LiveTake& n : now) {
+        const Recorder::LiveTake* was = nullptr;
+        for (const Recorder::LiveTake& o : liveShown)
+            if (o.track == n.track) was = &o;
+        if (was && was->start == n.start && was->fileStart == n.fileStart && n.end >= was->end) add(n.track, was->end, n.end);
+        else add(n.track, n.start, n.end);
+    }
+    for (const Recorder::LiveTake& o : liveShown) {
+        bool same = false;
+        for (const Recorder::LiveTake& n : now) same = same || (n.track == o.track && n.start == o.start && n.fileStart == o.fileStart);
+        if (!same) add(o.track, o.start, o.end);
+    }
+    liveShown = now;
+    if (!dirty.isEmpty()) q->update(dirty);
 }
 
 void TimelineWidget::Impl::paintDrop(QPainter& p, const QRect& c, int tracksBottom)

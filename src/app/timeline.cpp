@@ -101,6 +101,9 @@ TimelineWidget::Impl::Impl(TimelineWidget* w, Playback* pb) : q(w), playback(pb)
     recTimer = new QTimer(q);
     recTimer->setInterval(25);
     QObject::connect(recTimer, &QTimer::timeout, q, [this] { recTick(); });
+    liveTimer = new QTimer(q);
+    liveTimer->setInterval(33);
+    QObject::connect(liveTimer, &QTimer::timeout, q, [this] { liveTick(); });
 
     Filter* f = new Filter(q);
     f->fn = [this](QEvent* e) {
@@ -616,6 +619,11 @@ void TimelineWidget::scroll(int dx, int dy, const QRect& r)
     QWidget::scroll(dx, dy, r);
 }
 int TimelineWidget::layerPaints() const { return d->layerPaints; }
+void TimelineWidget::recordingChanged()
+{
+    if (recorder && recorder->recording()) d->liveTimer->start();
+    d->liveTick();      // stopped: what was drawn goes (the recording's event takes its place)
+}
 void TimelineWidget::updateCursor(const QRegion& r)
 {
     d->cursorAsked |= r;
