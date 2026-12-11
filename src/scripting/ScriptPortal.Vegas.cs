@@ -401,6 +401,52 @@ namespace ScriptPortal.Vegas
         public static bool operator !=(RenoObject a, RenoObject b) { return !(a == b); }
     }
 
+    // VEGAS's assembly defines == and != on each class (AudioTrack.op_Equality(AudioTrack, AudioTrack) and so on), and a
+    // compiled script (.dll) or extension calls those exactly: RenoObject's alone would be a MissingMethodException there.
+    // Each compares as RenoObject does (the same item of the project).
+    public partial class AudioBusTrack { public static bool operator ==(AudioBusTrack a, AudioBusTrack b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(AudioBusTrack a, AudioBusTrack b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class AudioEvent { public static bool operator ==(AudioEvent a, AudioEvent b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(AudioEvent a, AudioEvent b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class AudioFXBusTrack { public static bool operator ==(AudioFXBusTrack a, AudioFXBusTrack b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(AudioFXBusTrack a, AudioFXBusTrack b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class AudioStream { public static bool operator ==(AudioStream a, AudioStream b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(AudioStream a, AudioStream b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class AudioTrack { public static bool operator ==(AudioTrack a, AudioTrack b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(AudioTrack a, AudioTrack b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class BaseTrackMotionKeyframe { public static bool operator ==(BaseTrackMotionKeyframe a, BaseTrackMotionKeyframe b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(BaseTrackMotionKeyframe a, BaseTrackMotionKeyframe b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class BusTrack { public static bool operator ==(BusTrack a, BusTrack b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(BusTrack a, BusTrack b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class CDMarker { public static bool operator ==(CDMarker a, CDMarker b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(CDMarker a, CDMarker b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class CDRegion { public static bool operator ==(CDRegion a, CDRegion b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(CDRegion a, CDRegion b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class CommandMarker { public static bool operator ==(CommandMarker a, CommandMarker b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(CommandMarker a, CommandMarker b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Effect { public static bool operator ==(Effect a, Effect b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Effect a, Effect b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class EffectPreset { public static bool operator ==(EffectPreset a, EffectPreset b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(EffectPreset a, EffectPreset b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Envelope { public static bool operator ==(Envelope a, Envelope b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Envelope a, Envelope b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class EnvelopePoint { public static bool operator ==(EnvelopePoint a, EnvelopePoint b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(EnvelopePoint a, EnvelopePoint b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class GeneratedMedia { public static bool operator ==(GeneratedMedia a, GeneratedMedia b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(GeneratedMedia a, GeneratedMedia b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class ImageSequence { public static bool operator ==(ImageSequence a, ImageSequence b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(ImageSequence a, ImageSequence b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Marker { public static bool operator ==(Marker a, Marker b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Marker a, Marker b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Media { public static bool operator ==(Media a, Media b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Media a, Media b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class MediaCommandMarker { public static bool operator ==(MediaCommandMarker a, MediaCommandMarker b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(MediaCommandMarker a, MediaCommandMarker b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class MediaMarker { public static bool operator ==(MediaMarker a, MediaMarker b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(MediaMarker a, MediaMarker b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class MediaRegion { public static bool operator ==(MediaRegion a, MediaRegion b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(MediaRegion a, MediaRegion b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class MediaStream { public static bool operator ==(MediaStream a, MediaStream b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(MediaStream a, MediaStream b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class NestedProject { public static bool operator ==(NestedProject a, NestedProject b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(NestedProject a, NestedProject b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class OFXKeyframe { public static bool operator ==(OFXKeyframe a, OFXKeyframe b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(OFXKeyframe a, OFXKeyframe b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class OFXParameter { public static bool operator ==(OFXParameter a, OFXParameter b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(OFXParameter a, OFXParameter b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Project { public static bool operator ==(Project a, Project b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Project a, Project b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Region { public static bool operator ==(Region a, Region b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Region a, Region b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class RenderTemplate { public static bool operator ==(RenderTemplate a, RenderTemplate b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(RenderTemplate a, RenderTemplate b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Renderer { public static bool operator ==(Renderer a, Renderer b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Renderer a, Renderer b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Subclip { public static bool operator ==(Subclip a, Subclip b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Subclip a, Subclip b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Take { public static bool operator ==(Take a, Take b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Take a, Take b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Track { public static bool operator ==(Track a, Track b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Track a, Track b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class TrackEvent { public static bool operator ==(TrackEvent a, TrackEvent b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(TrackEvent a, TrackEvent b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class TrackGlowKeyframe { public static bool operator ==(TrackGlowKeyframe a, TrackGlowKeyframe b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(TrackGlowKeyframe a, TrackGlowKeyframe b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class TrackMotionKeyframe { public static bool operator ==(TrackMotionKeyframe a, TrackMotionKeyframe b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(TrackMotionKeyframe a, TrackMotionKeyframe b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class TrackShadowKeyframe { public static bool operator ==(TrackShadowKeyframe a, TrackShadowKeyframe b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(TrackShadowKeyframe a, TrackShadowKeyframe b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class Vegas { public static bool operator ==(Vegas a, Vegas b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(Vegas a, Vegas b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class VideoBusTrack { public static bool operator ==(VideoBusTrack a, VideoBusTrack b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(VideoBusTrack a, VideoBusTrack b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class VideoEvent { public static bool operator ==(VideoEvent a, VideoEvent b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(VideoEvent a, VideoEvent b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class VideoMotionKeyframe { public static bool operator ==(VideoMotionKeyframe a, VideoMotionKeyframe b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(VideoMotionKeyframe a, VideoMotionKeyframe b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class VideoStream { public static bool operator ==(VideoStream a, VideoStream b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(VideoStream a, VideoStream b) { return (RenoObject)a != (RenoObject)b; } }
+    public partial class VideoTrack { public static bool operator ==(VideoTrack a, VideoTrack b) { return (RenoObject)a == (RenoObject)b; } public static bool operator !=(VideoTrack a, VideoTrack b) { return (RenoObject)a != (RenoObject)b; } }
+
     // ------------------------------------------------------------------------------------------------ lists
     // VEGAS's BaseList<T>: a list of the project's objects, read from Reno each time it is used.
     public abstract partial class BaseList<T> : IList, IList<T> where T : class
@@ -3247,6 +3293,21 @@ namespace ScriptPortal.Vegas
         internal ulong H;
         internal TrackGroup() { }
         internal TrackGroup(ulong h) { H = h; }
+        // the same group of the project (as RenoObject compares); VEGAS defines == and != here too (see RenoObject's)
+        public override bool Equals(object obj)
+        {
+            TrackGroup o = obj as TrackGroup;
+            if (ReferenceEquals(o, null)) return false;
+            return ReferenceEquals(o, this) || (H != 0 && o.H == H);
+        }
+        public override int GetHashCode() { return H != 0 ? H.GetHashCode() : base.GetHashCode(); }
+        public static bool operator ==(TrackGroup a, TrackGroup b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (ReferenceEquals(a, null) || ReferenceEquals(b, null)) return false;
+            return a.Equals(b);
+        }
+        public static bool operator !=(TrackGroup a, TrackGroup b) { return !(a == b); }
         internal override List<Track> Items()
         {
             if (H == 0) return new List<Track>();
