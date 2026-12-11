@@ -132,7 +132,7 @@ bool Importer::run(Project& p, std::string& error)
 // ---------------------------------------------------------------- project properties
 // Header chunk: u32 0x90 (where the paths start), u32 sample rate at 0x0c, f64 frame rate at 0x10, f64 tempo at
 // 0x18, u16 beats per measure at 0x28; u32 at 0x3c, 0x40, 0x44: byte sizes (with the 0) of the first three texts;
-// u64 at 0x48: last event id handed out. Then four 0-terminated texts (project path, documents folder, VEGAS
+// u64 at 0x48: last event id handed out; u32 at 0x64: the project's resample mode. Then four 0-terminated texts (project path, documents folder, VEGAS
 // settings folder, one more) and three 0x358-byte video settings blocks: u32 size, u32 width, u32 height, ...,
 // f64 frame rate at 0x38, f64 pixel aspect at 0x40. The first block is the project's; the other two are unknown.
 // Render quality (+0x1c) and deinterlacing (+0xf4) are in the first block. Field order, pixel format, motion blur
@@ -180,7 +180,16 @@ void Importer::readHeader(const Chunk& c)
     if (at < 0x40 || at > b.size()) return;
     const std::string projectPath = b.textZ(at, &at);
     po_->headerPath = projectPath;
-    for (int i = 0; i < 2; ++i) b.textZ(at, &at);
+    b.textZ(at, &at);                                   // the documents folder
+    const std::string settingsFolder = b.textZ(at, &at); // VEGAS's settings folder (it names the version)
+    // u32 at 0x64: Project Properties > Video > Resample mode, numbered by the version that saved the file (see
+    // resampleModeOfHeaderWord)
+    {
+        // (a number not known for its version leaves Reno's default, quietly: the file's word is written back unchanged
+        // unless the mode is changed)
+        const std::string mode = resampleModeOfHeaderWord(b.u32(0x64), vegasVersionOfSettingsFolder(settingsFolder));
+        if (!mode.empty()) s.resample = mode;
+    }
     s.cdUpc = b.textZ(at, &at);      // the fourth text is the audio CD's UPC / media catalog number
     const size_t sep = projectPath.find_last_of("\\/");
     if (sep != std::string::npos) originalDir_ = projectPath.substr(0, sep + 1);
