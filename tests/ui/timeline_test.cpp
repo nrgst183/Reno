@@ -624,6 +624,21 @@ int main(int argc, char** argv)
         uitest::mouseClick(&w, w.eventButtonRect(ids.e3, false).center());
         check(fxCalls == 2 && fxTarget.kind == FxTarget::Event && fxTarget.id == ids.e3, "the event's FX button opens the event's effects",
               strfmt("%d %d", fxCalls, (int)fxTarget.kind));
+        // an event running off the right of the timeline keeps its buttons at the timeline's right edge
+        {
+            const double oldLen = st().project().findEvent(ids.e3)->length;
+            st().edit("Long", [&](Project& p) { if (Event* e = p.findEvent(ids.e3)) e->length = 100000; });
+            uitest::settle(30);
+            const QRect er = w.eventRectOf(ids.e3), fx = w.eventButtonRect(ids.e3, false), menu = w.eventMenuRect(ids.e3);
+            check(er.right() > w.width() && !fx.isEmpty() && !menu.isEmpty() && menu.right() < w.width() - 10 && fx.left() > er.left(),
+                  "an event past the right edge keeps its buttons in view",
+                  strfmt("event %d..%d fx %d..%d menu %d..%d width %d", er.left(), er.right(), fx.left(), fx.right(), menu.left(), menu.right(), w.width()));
+            uitest::mouseClick(&w, fx.center());
+            check(fxCalls == 3 && fxTarget.id == ids.e3, "and its FX button works there", strfmt("%d", fxCalls));
+            uitest::shot(&w, out + "/tl_buttons_at_edge.png");
+            st().undo();
+            check(near(st().project().findEvent(ids.e3)->length, oldLen), "(event length back)");
+        }
         // renaming
         const QPoint nameAt = part(ids.v1, TimelineWidget::PartName).center();
         uitest::mouseDoubleClick(&w, nameAt);
