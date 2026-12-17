@@ -158,6 +158,7 @@ public:
     bool activate(double sampleRate, int maxBlock) override;
     void deactivate() override {}
     void process(float* left, float* right, int frames, int64_t samplePos, bool playing) override;
+    void restart() override { expected_ = -2; }     // the next block starts the effect again, as a jump in time does
     int latencySamples() override { return latency_; }
 
     // Meters for Reno's page of the effect (fxpages_efx.cpp), measured on the sound as it passes; they change nothing in it.

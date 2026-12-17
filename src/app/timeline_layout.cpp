@@ -1230,6 +1230,7 @@ Hit TimelineWidget::Impl::hitTest(const QPointF& pos) const
             if (hasMenuButton(er) && menuButtonRect(er).contains(pos)) consider(Part::EventMenu, -1.0);
             if (hasFxButton(er) && fxButtonRect(er).contains(pos)) consider(Part::EventFx, -1.0);
             if (hasCropButton(er, r.video) && cropButtonRect(er).contains(pos)) consider(Part::EventCrop, -1.0);
+            if (hasGenButton(er, r.video, e) && genButtonRect(er).contains(pos)) consider(Part::EventGen, -1.0);
         }
         // The fade handles: while an event has no fade, only its small corner triangles (VEGAS's blue handles, 6 pixels
         // down and in) - on and past the event's edge the edge is taken hold of, so lengthening an event from near its

@@ -69,6 +69,19 @@ public:
             if (!std::isfinite(right[k])) right[k] = 0.f;
         }
     }
+    // the next block starts the effect again, as a jump in time does
+    void restart() override { expected_ = INT64_MIN; }
+
+protected:
+    // For processStream: a jump in the input's count starts the effect again, as in process().
+    void streamFrom(int64_t samplePos, int frames)
+    {
+        if (sr_ <= 0) activate(48000, std::max(1, frames));
+        if (samplePos != expected_) reset();
+        expected_ = samplePos + frames;
+    }
+
+public:
     int paramCount() override { return (int)params_.size(); }
     std::string paramName(int i) override { return valid(i) ? params_[i].name : std::string(); }
     std::string paramText(int i) override

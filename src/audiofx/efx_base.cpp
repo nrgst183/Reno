@@ -236,7 +236,8 @@ void EfxPlugin::process(float* left, float* right, int frames, int64_t samplePos
     if (!left || !right || frames <= 0) return;
     if (sr_ <= 0) activate(48000, frames);
     // a jump in time (seek, loop) restarts the effect so nothing from elsewhere carries over
-    if (expected_ >= 0 && samplePos != expected_) reset();
+    // (-1: just activated, so already reset; -2: restart() asked for it)
+    if (expected_ != -1 && samplePos != expected_) reset();
     expected_ = samplePos + frames;
     float pl = 0.f, pr = 0.f;
     for (int k = 0; k < frames; ++k) {

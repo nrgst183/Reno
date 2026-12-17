@@ -575,6 +575,7 @@ void TimelineWidget::Impl::press(QMouseEvent* ev)
         break;
     case Part::EventFx:
     case Part::EventCrop:
+    case Part::EventGen:
     case Part::EventMenu:
         if (!app.selection().count(h.event)) selectGroupOf(h.event);
         break;

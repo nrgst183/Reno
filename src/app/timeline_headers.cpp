@@ -26,6 +26,35 @@ void TimelineWidget::Impl::drawCropIcon(QPainter& p, const QRectF& b, const QCol
     p.drawPolyline(QPolygonF() << QPointF(c.x() - s, c.y() - s - 2.0) << QPointF(c.x() - s, c.y() + s) << QPointF(c.x() + s + 2.0, c.y() + s));
 }
 
+// The Generated Media button's picture, drawn after VEGAS's: a light blue film frame (sprocket holes along its top and
+// bottom, a picture inside) with a white page of text over its lower right corner, all outlined in dark. Laid out on a
+// 16 x 16 grid, scaled to the button.
+void TimelineWidget::Impl::drawGenIcon(QPainter& p, const QRectF& b)
+{
+    const QColor ink(35, 35, 35), blue(108, 189, 223), paper(240, 240, 240);
+    const double u = std::min(b.width(), b.height()) / 16.0;
+    const QPointF o(b.left() + (b.width() - 16.0 * u) / 2.0, b.top() + (b.height() - 16.0 * u) / 2.0);
+    auto box = [&](double x, double y, double w, double h, const QColor& c) { p.fillRect(QRectF(o.x() + x * u, o.y() + y * u, w * u, h * u), c); };
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, false);
+    // the frame
+    box(0, 1, 15, 14, ink);
+    box(1, 2, 13, 12, blue);
+    for (int k = 0; k < 5; ++k) box(3 + 2 * k, 3, 1, 1, ink);
+    for (int k = 0; k < 3; ++k) box(3 + 2 * k, 12, 1, 1, ink);
+    // the picture in it
+    box(2, 5, 11, 1, ink);
+    box(2, 5, 1, 6, ink);
+    box(12, 5, 1, 2, ink);
+    box(2, 10, 6, 1, ink);
+    // the page
+    box(8, 7, 8, 9, ink);
+    box(9, 8, 6, 7, paper);
+    box(10, 10, 4, 1, ink);
+    box(10, 12, 3, 1, ink);
+    p.restore();
+}
+
 // A round track header button, colored as VEGAS colors them (mute pink, solo gold, the others grey), brighter and ringed
 // while on.
 void TimelineWidget::Impl::drawHeaderButton(QPainter& p, const QRect& r, Icon icon, bool on, bool hot, const QColor& mark) const
@@ -1026,6 +1055,7 @@ QString TimelineWidget::Impl::tipAt(const QPointF& pos) const
     case Part::HeaderGap: return QString("Drag to make the track headers wider or narrower");
     case Part::HeaderEdge: return QString("Drag to make the track taller or shorter (all the selected tracks, if it is one of them)");
     case Part::EventCrop: return QString("Event Pan/Crop");
+    case Part::EventGen: return QString("Generated Media");
     case Part::EventMenu: return QString("Event menu");
     case Part::EventSnap: {
         const Event* se = pr.findEvent(h.event);

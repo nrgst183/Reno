@@ -1,11 +1,12 @@
 // Tests where a pitch-shifted audio event puts its sound.
 //
-// VEGAS's élastique answers a pitch change late (or early): against VEGAS's own renders, an event pitched by n
-// semitones (factor f = 2^(n/12)) lines up with an ideal shifter only when moved by  L x (f - 1)  output samples,
-// L being about 1050 for Efficient and 2500 for Pro (see elastiqueDelaySamples in stretch.cpp). Sound that needs
-// no pitch shift (rate alone, method None, Classic) has no such delay. Checks, on a train of noise bursts:
-//   - bursts of a pitched event land where VEGAS puts them (+1 semitone: 63 samples later, +2: 131, +3: 199,
-//     -1: 59 earlier, -3: 167 earlier for Efficient; +1: 152 later, -1: 136 earlier for Pro);
+// VEGAS's élastique puts the sound of a pitched event where it is: VEGAS 18 renders of noise bursts in events of
+// 1.5-2 s (tools/vegas/Elastique Offsets.cs, Elastique Noise.cs: every mode, -12 to +12 semitones, take offsets 0 to
+// 0.5 s, 44.1 and 48 kHz media and renders) have each burst within about a millisecond of its place (Pro up to 5 ms
+// off at +-8..12), by its peak and by its waveform. Only events shorter than élastique's look-ahead (a 4-9 ms stutter)
+// come out moved, by about L x (f - 1) samples (f = 2^(n/12), L 1050 for Efficient, 2500 for Pro: see
+// elastiqueDelaySamples in stretch.cpp). Checks, on a train of noise bursts:
+//   - bursts of a pitched event (2 s long) are not moved, whatever the pitch and mode;
 //   - unpitched, rate-only and method None events are not moved (Classic: timing_samples_test);
 //   - the same sound for any block size, and the event ends on its last sample;
 //   - the stretcher's delay parameter moves the sound by exactly that many samples.
@@ -170,18 +171,18 @@ static std::string name(const Case& c)
 
 int main()
 {
-    // 1. VEGAS's numbers (measured on its renders), within +-18 samples (the bursts' own scatter is about 10 samples)
-    struct Want { const char* mode; double pitch, shift, tol; };
-    const Want wants[] = {{"efficient", 1, 63, 18},  {"efficient", 2, 131, 18},  {"efficient", 3, 199, 18},  {"efficient", -1, -59, 18}, {"efficient", -3, -167, 18},
-                          {"pro", 1, 152, 18},       {"pro", -1, -136, 18},      {"pro", 3, 490, 30}};
+    // 1. as in VEGAS's renders: a pitched event of ordinary length is not moved (within +-18 samples: the bursts' own
+    // scatter, from how a stretcher smears them, is about 10 samples)
+    struct Want { const char* mode; double pitch; };
+    const Want wants[] = {{"efficient", 1}, {"efficient", 2}, {"efficient", 3}, {"efficient", -1}, {"efficient", -3}, {"efficient", -8},
+                          {"pro", 1}, {"pro", -1}, {"pro", 3}, {"pro", -6}, {"soloist-speech", 2}};
     for (const Want& w : wants) {
         Case c;
         c.mode = w.mode;
         c.pitch = w.pitch;
         int n = 0;
         const double got = burstShift(c, &n);
-        check(n >= 5 && std::fabs(got - w.shift) < w.tol, name(c) + strfmt(": the sound is %+g samples from the ideal place, as in VEGAS", w.shift),
-              strfmt("%+.1f over %d bursts", got, n));
+        check(n >= 5 && std::fabs(got) < 18, name(c) + ": the sound is where it is in the media, as in VEGAS", strfmt("%+.1f over %d bursts", got, n));
     }
     // 2. the law behind it, over the whole range, for every élastique mode
     for (const char* m : {"efficient", "pro", "soloist-mono", "soloist-speech"}) {

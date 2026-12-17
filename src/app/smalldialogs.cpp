@@ -112,6 +112,43 @@ bool askPasteRepeat(QWidget* parent, PasteRepeatChoice& out)
     return true;
 }
 
+std::function<void(QWidget*)> pasteGeneratedDialogShown;
+
+// VEGAS's Paste Options (vegas180.exe, dialog 837): 247 x 92 dialog units, the message, two choices and OK only, laid
+// out at its places (dialog units made pixels from the dialog's font, as Windows does).
+int askPasteGenerated(QWidget* parent)
+{
+    QDialog d(parent);
+    d.setObjectName("pasteOptions");
+    d.setWindowTitle("Paste Options");
+    d.setWindowFlags(d.windowFlags() & ~Qt::WindowContextHelpButtonHint);
+    const QFontMetricsF fm(d.font());
+    const double bx = fm.horizontalAdvance("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") / 52.0 / 4.0, by = fm.height() / 8.0;
+    auto at = [&](QWidget* w, int x, int y, int cx, int cy) { w->setGeometry((int)std::lround(x * bx), (int)std::lround(y * by), (int)std::lround(cx * bx), (int)std::lround(cy * by)); };
+    QLabel* text = new QLabel("One or more events you have chosen to paste contains generated media.\n\nWhat do you want to do?", &d);
+    text->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    text->setWordWrap(true);
+    at(text, 5, 5, 237, 35);
+    QRadioButton* copy = new QRadioButton("&Create a new copy of the source media", &d);
+    copy->setObjectName("newCopy");
+    at(copy, 15, 44, 199, 10);
+    QRadioButton* ref = new QRadioButton("Create a &reference to the original media", &d);
+    ref->setObjectName("reference");
+    at(ref, 15, 59, 199, 10);
+    QPushButton* ok = new QPushButton("OK", &d);
+    ok->setDefault(true);
+    at(ok, 192, 73, 50, 14);
+    QObject::connect(ok, &QPushButton::clicked, &d, &QDialog::accept);
+    d.setFixedSize((int)std::lround(247 * bx), (int)std::lround(92 * by));
+    // the last choice (a new copy at first: what makes a pasted title one's own to change)
+    QSettings s;
+    (s.value("pasteOptions/reference", false).toBool() ? ref : copy)->setChecked(true);
+    if (pasteGeneratedDialogShown) pasteGeneratedDialogShown(&d);
+    if (d.exec() != QDialog::Accepted) return -1;
+    s.setValue("pasteOptions/reference", ref->isChecked());
+    return ref->isChecked() ? 0 : 1;
+}
+
 }  // namespace app
 }  // namespace reno
 

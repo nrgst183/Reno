@@ -457,6 +457,16 @@ QRect TimelineWidget::eventButtonRect(uint64_t eventId, bool panCrop) const
     return d->hasFxButton(er) ? d->fxButtonRect(er).toAlignedRect() : QRect();
 }
 
+QRect TimelineWidget::eventGenButtonRect(uint64_t eventId) const
+{
+    const Track* tr = nullptr;
+    const Event* e = AppState::get().project().findEvent(eventId, &tr);
+    const Impl::Row* r = (e && tr) ? d->rowOf(tr->id) : nullptr;
+    if (!r) return QRect();
+    const QRectF er = d->eventRect(*r, *e);
+    return d->hasGenButton(er, r->video, *e) ? d->genButtonRect(er).toAlignedRect() : QRect();
+}
+
 QRect TimelineWidget::eventMenuRect(uint64_t eventId) const
 {
     const Track* tr = nullptr;

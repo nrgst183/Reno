@@ -57,7 +57,12 @@ std::unique_ptr<TimeStretcher> makeStretcher(const StretchParams& p);
 // Where VEGAS's élastique puts a sound whose pitch is shifted by 'semitones' against an ideal shifter, which makes
 // the sound at the very time the stretch says (as Reno's stretchers do): that many output samples later (negative:
 // earlier).
-double elastiqueDelaySamples(const std::string& mode, double semitones);
+// The delay is the same time at any sample rate: 'rate' gives it in that rate's samples (48000 when left out).
+// It only shows in events shorter than élastique's look-ahead (elastiqueLookahead, seconds): VEGAS 18 renders of
+// stutters 4-9 ms long line up with it, while bursts in events of 1.5-2 s - at any take offset, media rate, render rate
+// and pitch from -12 to +12, every mode - come out where they are, with no delay.
+double elastiqueDelaySamples(const std::string& mode, double semitones, int rate = 48000);
+double elastiqueLookahead(const std::string& mode);
 
 // VEGAS's Classic presets, with the numbers VEGAS uses for them.
 struct ClassicPreset {

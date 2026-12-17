@@ -126,6 +126,30 @@ public:
         return false;
     }
     bool changesLength() override { return true; }
+    // as an event's effect: everything the engine delivers (see AudioPlugin::processStream)
+    bool canStream() override { return true; }
+    void processStream(const float* inL, const float* inR, int n, int64_t samplePos, std::vector<float>& outL, std::vector<float>& outR) override
+    {
+        streamFrom(samplePos, n);
+        if (n <= 0) return;
+        useSettings();
+        const int cap = std::max(n, 4096);
+        outL_.resize((size_t)cap);
+        outR_.resize((size_t)cap);
+        int at = 0;
+        while (at < n) {
+            const float* in[2] = {inL + at, inR + at};
+            float* out[2] = {outL_.data(), outR_.data()};
+            int took = 0, gave = 0;
+            eng_.process(in, n - at, out, cap, &took, &gave);
+            for (int k = 0; k < gave; ++k) {
+                outL.push_back(std::isfinite(outL_[(size_t)k]) ? outL_[(size_t)k] : 0.f);
+                outR.push_back(std::isfinite(outR_[(size_t)k]) ? outR_[(size_t)k] : 0.f);
+            }
+            if (took == 0 && gave == 0) break;
+            at += took;
+        }
+    }
     bool processWhole(const float* inL, const float* inR, int64_t frames, std::vector<float>& outL, std::vector<float>& outR) override
     {
         outL.clear();
@@ -171,7 +195,7 @@ protected:
         used_ = true;
         usedSettings_ = settings();
     }
-    void run(float* l, float* r, int n) override
+    void useSettings()
     {
         const veggap::Settings now = settings();
         // the plug-in sets itself up again when its settings change, and carries on with the cycle it is in
@@ -180,6 +204,10 @@ protected:
             used_ = true;
             usedSettings_ = now;
         }
+    }
+    void run(float* l, float* r, int n) override
+    {
+        useSettings();
         // feed the block; what the plug-in delivers goes to the queue
         const int cap = std::max(n, 4096);
         outL_.resize((size_t)cap);
@@ -292,6 +320,43 @@ public:
         return false;
     }
     bool changesLength() override { return true; }
+    // the queue's silent first sample (see above) is a sample of latency, and is reported as one: the host reads the
+    // sound a sample ahead, so what comes out lines up with VEGAS's own Vibrato (measured against VEGAS 18 renders:
+    // without this the sound was one sample late, which an effect after it, like a pitch corrector, makes audible)
+    int latencySamples() override { return bypass_ ? 0 : 1; }
+    // as an event's effect: the engine's own output, as much as it delivers (no queue, so no silent first sample)
+    bool canStream() override { return true; }
+    void processStream(const float* inL, const float* inR, int n, int64_t samplePos, std::vector<float>& outL, std::vector<float>& outR) override
+    {
+        streamFrom(samplePos, n);
+        if (n <= 0) return;
+        if (bypass_) {
+            outL.insert(outL.end(), inL, inL + n);
+            outR.insert(outR.end(), inR, inR + n);
+            return;
+        }
+        useSettings();
+        const int cap = 4 * n + 16;
+        in_.resize((size_t)n * 2);
+        out_.resize((size_t)cap * 2);
+        for (int k = 0; k < n; ++k) {
+            in_[(size_t)k * 2] = inL[k];
+            in_[(size_t)k * 2 + 1] = inR[k];
+        }
+        int at = 0;
+        while (at < n) {
+            int took = n - at, gave = cap;
+            eng_.process(mode_, &in_[(size_t)at * 2], &took, out_.data(), &gave);
+            mode_ = 1;
+            for (int k = 0; k < gave; ++k) {
+                const float l = out_[(size_t)k * 2], r = out_[(size_t)k * 2 + 1];
+                outL.push_back(std::isfinite(l) ? l : 0.f);
+                outR.push_back(std::isfinite(r) ? r : 0.f);
+            }
+            if (took <= 0 && gave == 0) break;
+            at += took;
+        }
+    }
     bool processWhole(const float* inL, const float* inR, int64_t frames, std::vector<float>& outL, std::vector<float>& outR) override
     {
         outL.clear();
@@ -343,9 +408,8 @@ protected:
         queueR_.assign(1, 0.f);
         queueAt_ = 0;
     }
-    void run(float* l, float* r, int n) override
+    void useSettings()
     {
-        if (bypass_) return;        // the plug-in's bypass: the sound goes through as it is
         const vegvib::Settings now = settings();
         if (!formatSet_) {
             eng_.setSettings(now);
@@ -356,6 +420,11 @@ protected:
             eng_.setSettings(now);
             usedSettings_ = now;
         }
+    }
+    void run(float* l, float* r, int n) override
+    {
+        if (bypass_) return;        // the plug-in's bypass: the sound goes through as it is
+        useSettings();
         // the plug-in works on interleaved samples; at the speed of 4 (24 semitones up) a block gives a quarter of the frames, at a quarter 4 times
         const int cap = 4 * n + 16;
         in_.resize((size_t)n * 2);

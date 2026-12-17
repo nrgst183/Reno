@@ -360,8 +360,11 @@ private:
             while (x > kX[i + 1]) ++i;
             G = tab[i] + (tab[i + 1] - tab[i]) * (x - kX[i]) / (kX[i + 1] - kX[i]);
         }
+        // (both corrections were fitted on music; a steady tone comes out of élastique at its own level at every stretch -
+        // tones at three octaves, 100 rates from 0.25 to 4: Efficient within 0.02 dB, Pro 0.1 dB down - so they fade
+        // out as the frame gets tonal: music, at more than 1 % noise, keeps them whole)
         const double w = std::min(1.0, noisiness(energy) / 0.01);
-        return (pro_ ? 0.989 : 1.0) * (1.0 - (1.0 - G) * w) * levelMatch();
+        return (pro_ ? 0.989 : 1.0) * (1.0 - (1.0 - G) * w) * (1.0 - (1.0 - levelMatch()) * w);
     }
 
     // The level against VEGAS's renders of the same events at each stretch (tools/vegas/Stretch Samples.cs: 48 playback
@@ -846,12 +849,25 @@ const ClassicPreset* classicPreset(const std::string& id)
     return nullptr;
 }
 
-double elastiqueDelaySamples(const std::string& mode, double semitones)
+// élastique's latency for a mode, in samples at 48 kHz
+static double elastiqueLatency48(const std::string& mode)
+{
+    if (mode == "pro") return 2500.0;
+    if (mode == "efficient") return 1050.0;
+    return 900.0;                                               // Soloist (both modes)
+}
+
+double elastiqueLookahead(const std::string& mode) { return elastiqueLatency48(mode) / 48000.0; }
+
+double elastiqueDelaySamples(const std::string& mode, double semitones, int rate)
 {
     if (!std::isfinite(semitones)) return 0.0;
-    double latency = 900.0, reach = 2.0;                        // Soloist (both modes)
-    if (mode == "pro") { latency = 2500.0; reach = 8.0; }
-    else if (mode == "efficient") { latency = 1050.0; reach = 4.0; }
+    double latency = elastiqueLatency48(mode), reach = 2.0;     // Soloist (both modes)
+    if (mode == "pro") reach = 8.0;
+    else if (mode == "efficient") reach = 4.0;
+    // the latencies are samples at 48 kHz; the delay is a time (a 48 kHz project rendered at 44.1 kHz: VEGAS's -2
+    // semitone Efficient sound came 2.41 ms early, as at 48 kHz, not the 2.60 ms the same samples would be)
+    if (rate > 0) latency *= (double)rate / 48000.0;
     const double a = std::fabs(semitones);
     const double s = std::min(a, reach) * (semitones < 0 ? -1.0 : 1.0);
     const double taper = a <= reach ? 1.0 : std::max(0.0, 1.0 - (a - reach) / 3.0);      // 3 semitones further it is gone
@@ -894,9 +910,35 @@ static std::unique_ptr<TimeStretcher> makeStretcherPlain(const StretchParams& p)
     return std::unique_ptr<TimeStretcher>(new PhaseVocoder(q, p.mode != "efficient"));
 }
 
+namespace {
+// A stretcher whose sound is scaled by 'gain'.
+class Scaled : public TimeStretcher {
+public:
+    Scaled(std::unique_ptr<TimeStretcher> inner, double gain) : inner_(std::move(inner)), gain_((float)gain) {}
+    void process(float* l, float* r, int n, const StretchPull& pull) override
+    {
+        inner_->process(l, r, n, pull);
+        for (int k = 0; k < n; ++k) {
+            l[k] *= gain_;
+            r[k] *= gain_;
+        }
+    }
+
+private:
+    std::unique_ptr<TimeStretcher> inner_;
+    float gain_;
+};
+}  // namespace
+
 std::unique_ptr<TimeStretcher> makeStretcher(const StretchParams& p)
 {
     std::unique_ptr<TimeStretcher> st = makeStretcherPlain(p);
+    // Soloist (Monophonic) with the pitch changed by resampling ahead of it: VEGAS's level goes with about the square
+    // root of the pitch factor (white noise, -12 .. +12 semitones: Reno's came out +2.7 dB at -12 and -2.8 dB at +12
+    // against it, a straight line in semitones; stretches alone match within 0.25 dB)
+    if (p.method == "elastique" && p.mode == "soloist-mono" && !stretcherShiftsPitch(p.method, p.mode, p.preserveFormants) &&
+        std::isfinite(p.resampled) && p.resampled > 0 && std::fabs(p.resampled - 1.0) > 1e-9)
+        st.reset(new Scaled(std::move(st), std::pow(p.resampled, 0.46)));
     const double d = p.delay;
     if (p.method == "classic" || !(std::fabs(d) > 0)) return st;
     return std::unique_ptr<TimeStretcher>(new Delayed(std::move(st), d, std::isfinite(p.alpha) && p.alpha > 1e-3 ? std::min(p.alpha, 1000.0) : 1.0));

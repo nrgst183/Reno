@@ -76,6 +76,16 @@ public:
         (void)inL; (void)inR; (void)frames; (void)outL; (void)outR;
         return false;
     }
+    // As an event's effect VEGAS feeds such an effect a stream: it reads on in the event's sound for as long as the
+    // effect needs to deliver the sound for the time being played (a Vibrato whose graph lies mostly above the middle
+    // reads the sound faster than it plays and gets more of it, rather than gaps of silence). processStream() takes 'n'
+    // frames of input starting at 'samplePos' (in the input's own count; a jump starts the effect again, as in process())
+    // and appends whatever the effect delivers to outL / outR. canStream() says whether the effect does this.
+    virtual bool canStream() { return false; }
+    virtual void processStream(const float* inL, const float* inR, int n, int64_t samplePos, std::vector<float>& outL, std::vector<float>& outR)
+    {
+        (void)inL; (void)inR; (void)n; (void)samplePos; (void)outL; (void)outR;
+    }
 
     // Multichannel processing for a 5.1 project's master (L R C LFE Ls Rs, VST's and FFmpeg's 5.1 order).
     // setChannels(6) asks for six channels in and out as one stream (VST3: kSpeakerArr51 on the main buses; VST2: six

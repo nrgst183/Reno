@@ -694,6 +694,7 @@ QRegion TimelineWidget::Impl::hotRegion(const Hit& h) const
     case Part::EventGain:
     case Part::EventFx:
     case Part::EventCrop:
+    case Part::EventGen:
     case Part::EventMenu: return QRegion(eventArea(h.event));
     case Part::HeaderGap: return QRegion(QRect(headerW - kHeaderGap, kTopH, kHeaderGap, std::max(0, lanesBottom() - kTopH)));
     case Part::HeaderEdge: return QRegion();
@@ -772,6 +773,7 @@ void TimelineWidget::Impl::setPointer(const Hit& h, Qt::KeyboardModifiers mods)
     case Part::RegionEndTag: shape = Qt::SizeHorCursor; break;
     case Part::EventFx:
     case Part::EventCrop:
+    case Part::EventGen:
     case Part::HeaderGap: shape = Qt::SplitHCursor; break;
     case Part::HeaderEdge: shape = Qt::SplitVCursor; break;
     case Part::HeaderSurround: shape = Qt::CrossCursor; break;
@@ -827,7 +829,8 @@ void TimelineWidget::Impl::setPointer(const Hit& h, Qt::KeyboardModifiers mods)
     case Part::EnvLine: own = (int)EditCursor::EnvLine; break;
     case Part::EventGain: own = (int)EditCursor::EnvLine; break;
     case Part::EventFx:
-    case Part::EventCrop: shape = Qt::PointingHandCursor; break;
+    case Part::EventCrop:
+    case Part::EventGen: shape = Qt::PointingHandCursor; break;
     default: break;
     }
     if (h.part == Part::EventBody && alt && !ctrl && opt.tool == EditTool::Normal) own = (int)EditCursor::Slip;
@@ -949,6 +952,16 @@ void TimelineWidget::Impl::clickedButton(const DragState& was, const QPointF& po
         q->onOpenFx(t, 0);
     } else if (same && h.part == Part::EventCrop && q->onPanCrop) {
         q->onPanCrop(h.event);
+    } else if (same && h.part == Part::EventGen && q->onOpenFx) {
+        // the Media Generator window for the event's media (as the event's Media Generator... menu item)
+        if (const Event* e = app.project().findEvent(h.event))
+            if (const MediaItem* m = app.project().findMedia(e->mediaId))
+                if (m->generated) {
+                    FxTarget t;
+                    t.kind = FxTarget::Generator;
+                    t.id = m->id;
+                    q->onOpenFx(t, 0);
+                }
     } else if (same && h.part == Part::HeaderMotion && q->onTrackMotion) {
         q->onTrackMotion(h.track);
     } else if (same && h.part == Part::EventMenu) {

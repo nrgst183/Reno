@@ -180,6 +180,16 @@ struct AudioEngine::EventState {
     std::chrono::steady_clock::time_point stampChecked;
     int cacheKind = 0;              // 0 not cached, 1 stretched, 2 resampled
 
+    // event effects that change the length, fed as a stream (AudioBlockMixer::streamEvent): the next timeline sample
+    // to hand out and the next sample of the event's sound to read, each effect's count of what it has been given, and
+    // what has come out and not yet been handed out
+    bool streamOk = false;
+    int64_t streamOut = 0, streamIn = 0;
+    int streamDrop = 0;                     // samples still to throw away (the latency of the effects after them)
+    std::vector<int64_t> streamPos;
+    std::vector<float> sql, sqr;
+    size_t sqAt = 0;
+
     // time-stretching: carries on only when asked for the very next sample
     std::unique_ptr<TimeStretcher> stretch;
     int64_t nextOut = 0;            // the timeline sample the stretcher would produce next
@@ -211,6 +221,7 @@ struct AudioEngine::EventState {
         formant = e.formant;
         preserveFormants = e.preserveFormants;
         cacheOk = false;
+        streamOk = false;
         stretch.reset();
         got = false;
         cached.reset();
@@ -306,7 +317,9 @@ AudioEngine::EventPlan planOf(const Event& e, const MediaItem& m, int rate)
 double pitchDelaySamples(const Event& e, const AudioEngine::EventPlan& pl)
 {
     if (!pl.stretched || e.stretchMethod != "elastique") return 0.0;
-    return elastiqueDelaySamples(e.stretchMode, e.pitch);
+    // only an event shorter than élastique's look-ahead shows the delay (see elastiqueDelaySamples)
+    if (e.length >= elastiqueLookahead(e.stretchMode)) return 0.0;
+    return elastiqueDelaySamples(e.stretchMode, e.pitch, pl.rate);
 }
 
 struct EventCacheStore {
@@ -1479,6 +1492,152 @@ struct AudioBlockMixer {
     }
     void runChain(const FxChain& chain, const Envelopes* envs, float* l, float* r) { runChainAt(chain, envs, l, r, start, frames); }
 
+    // Every effect of a chain starts again, forgetting the sound so far.
+    void restartChain(const FxChain& chain)
+    {
+        for (const auto& slot : chain) {
+            if (slot.kind != "audio" || slot.bypass) continue;
+            if (AudioPlugin* pl = eng.fx_.audio(slot.id)) pl->restart();
+        }
+    }
+
+    // An event's own effects over timeline samples s0 .. s0 + count of its sound. As in VEGAS, they start again (as
+    // after a jump in time) on the first sample after another event of the track that lies inside this one ends: the
+    // Vibrato's sweep and the like begin anew there (measured against VEGAS 18's renders: the restart is on that very
+    // sample, and the event goes on sounding under the one inside it).
+    // Whether an event's effects are fed as a stream: one of them changes the length and can take a stream (all of
+    // those that change it must; otherwise the blocks of the same size, as on a track).
+    bool streamsFx(const FxChain& chain) const
+    {
+        bool any = false;
+        for (const auto& slot : chain) {
+            if (slot.kind != "audio" || slot.bypass) continue;
+            AudioPlugin* pl = eng.fx_.audio(slot.id);
+            if (!pl || !pl->changesLength()) continue;
+            if (!pl->canStream()) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    // An event whose effects change the length (a Vibrato with a lopsided graph, Gapper/Snipper), as VEGAS plays it:
+    // the effects get the event's sound as a stream and read on in it for as long as they need to deliver the time
+    // being played, so a Vibrato reading faster than it plays gets more of the sound instead of gaps of silence
+    // (measured against VEGAS 18 renders of a Vibrato graph from 0 up to +100 % and back). The effects that keep the
+    // length run on the stream where they are in the chain; their latency is skipped at the start. The stream starts
+    // again (from the event's sound at that time) where the effects restart (effectRestarts) and after a jump.
+    bool streamEvent(const Track& tr, const Event& e, const MediaItem& m, AudioEngine::Work& w, EnvScratch& scratch, int a, int n)
+    {
+        AudioEngine::EventState& st = eng.stateOf(e);
+        const std::vector<int64_t> restarts = effectRestarts(tr, e);
+        const int64_t endS = timeToSample(e.end(), rate);
+        const int kChunk = 1024;
+        std::vector<float> inL((size_t)kChunk), inR((size_t)kChunk), curL, curR, nextL, nextR;
+        if ((int)w.el.size() < n) {
+            w.el.resize((size_t)n);
+            w.er.resize((size_t)n);
+        }
+        bool any = false;
+        for (int done = 0; done < n;) {
+            const int64_t x0 = start + a + done;
+            const auto nextIt = std::upper_bound(restarts.begin(), restarts.end(), x0);
+            const int64_t partEnd = nextIt == restarts.end() ? endS : std::min(endS, *nextIt);
+            const int cnt = (int)std::min<int64_t>(n - done, partEnd - x0);
+            if (cnt <= 0) break;
+            // (at a restart the stream reads from the event's sound at that time, as a split event would: against VEGAS
+            // renders this fits far better than going on from where the stream had read to, or not restarting)
+            if (!st.streamOk || st.streamOut != x0 || std::binary_search(restarts.begin(), restarts.end(), x0)) {
+                restartChain(e.fx);
+                st.streamOk = true;
+                st.streamOut = st.streamIn = x0;
+                st.streamPos.assign(e.fx.size(), x0);
+                st.sql.clear();
+                st.sqr.clear();
+                st.sqAt = 0;
+                st.streamDrop = 0;
+                for (const auto& slot : e.fx) {
+                    if (slot.kind != "audio" || slot.bypass) continue;
+                    AudioPlugin* pl = eng.fx_.audio(slot.id);
+                    if (pl && !pl->changesLength()) st.streamDrop += std::max(0, pl->latencySamples());
+                }
+            }
+            // feed the stream until it has delivered this part (at most half a minute of sound ahead)
+            while (st.sql.size() - st.sqAt < (size_t)cnt && st.streamIn - x0 < (int64_t)rate * 30) {
+                std::fill(inL.begin(), inL.end(), 0.f);
+                std::fill(inR.begin(), inR.end(), 0.f);
+                const int avail = (int)std::max<int64_t>(0, std::min<int64_t>(kChunk, endS - st.streamIn));
+                if (avail > 0 && eng.eventSound(p, e, m, st.streamIn, avail, inL.data(), inR.data())) mapChannels(e.channels, inL.data(), inR.data(), avail);
+                st.streamIn += kChunk;
+                curL.assign(inL.begin(), inL.end());
+                curR.assign(inR.begin(), inR.end());
+                const ProjectTempoScope tempoScope(p.settings.tempo, p.settings.beatsPerMeasure);
+                for (size_t k = 0; k < e.fx.size(); ++k) {
+                    const FxSlot& slot = e.fx[k];
+                    if (slot.kind != "audio" || slot.bypass || curL.empty()) continue;
+                    AudioPlugin* pl = eng.fx_.audio(slot.id);
+                    if (!pl) continue;
+                    const int c = (int)curL.size();
+                    if (pl->changesLength()) {
+                        nextL.clear();
+                        nextR.clear();
+                        pl->processStream(curL.data(), curR.data(), c, st.streamPos[k], nextL, nextR);
+                        curL.swap(nextL);
+                        curR.swap(nextR);
+                    } else {
+                        for (int at = 0; at < c; at += FxRuntime::kAudioBlock) pl->process(curL.data() + at, curR.data() + at, std::min(FxRuntime::kAudioBlock, c - at), st.streamPos[k] + at, playing);
+                    }
+                    st.streamPos[k] += c;
+                }
+                size_t from = 0;
+                if (st.streamDrop > 0) {
+                    from = std::min(curL.size(), (size_t)st.streamDrop);
+                    st.streamDrop -= (int)from;
+                }
+                st.sql.insert(st.sql.end(), curL.begin() + (std::ptrdiff_t)from, curL.end());
+                st.sqr.insert(st.sqr.end(), curR.begin() + (std::ptrdiff_t)from, curR.end());
+            }
+            const int have = (int)std::min<size_t>((size_t)cnt, st.sql.size() - st.sqAt);
+            std::memcpy(w.el.data(), st.sql.data() + st.sqAt, (size_t)have * sizeof(float));
+            std::memcpy(w.er.data(), st.sqr.data() + st.sqAt, (size_t)have * sizeof(float));
+            for (int k = have; k < cnt; ++k) w.el[(size_t)k] = w.er[(size_t)k] = 0.f;
+            st.sqAt += (size_t)have;
+            if (st.sqAt > 65536) {
+                st.sql.erase(st.sql.begin(), st.sql.begin() + (std::ptrdiff_t)st.sqAt);
+                st.sqr.erase(st.sqr.begin(), st.sqr.begin() + (std::ptrdiff_t)st.sqAt);
+                st.sqAt = 0;
+            }
+            st.streamOut = x0 + cnt;
+            addEventToTrack(tr, e, w, scratch, a + done, cnt);
+            any = true;
+            done += cnt;
+        }
+        return any;
+    }
+
+    std::vector<int64_t> effectRestarts(const Track& tr, const Event& e) const
+    {
+        std::vector<int64_t> at;
+        if (e.fx.empty()) return at;
+        for (const auto& o : tr.events)
+            if (o.id != e.id && !o.mute && o.start > e.start && o.end() < e.end()) at.push_back(timeToSample(o.end(), rate));
+        std::sort(at.begin(), at.end());
+        at.erase(std::unique(at.begin(), at.end()), at.end());
+        return at;
+    }
+    void runEventChain(const Track& tr, const Event& e, float* l, float* r, int64_t s0, int count)
+    {
+        if (e.fx.empty() || eng.bypassFx || count <= 0) return;
+        int done = 0;
+        for (int64_t s : effectRestarts(tr, e)) {
+            if (s < s0 || s >= s0 + count) continue;
+            const int upTo = (int)(s - s0);
+            if (upTo > done) runChainAt(e.fx, nullptr, l + done, r + done, s0 + done, upTo - done);
+            restartChain(e.fx);
+            done = upTo;
+        }
+        runChainAt(e.fx, nullptr, l + done, r + done, s0 + done, count - done);
+    }
+
     // ---- buses
 
     int busIndex(uint64_t id) const
@@ -1674,6 +1833,10 @@ struct AudioBlockMixer {
             int b = (int)std::min<int64_t>(frames, timeToSample(e.end(), rate) - start);
             if (b <= a) continue;
             const int n = b - a;
+            if (!e.fx.empty() && !eng.bypassFx && streamsFx(e.fx)) {
+                any = streamEvent(tr, e, *m, w, scratch, a, n) || any;
+                continue;
+            }
             const int lat = e.fx.empty() ? 0 : chainLatency(e.fx);
             if (lat > 0) {
                 // effects with a latency: the sound is read 'lat' samples ahead, so what comes out is the event's at
@@ -1684,25 +1847,39 @@ struct AudioBlockMixer {
                     w.el.resize((size_t)std::max(n, lat));
                     w.er.resize((size_t)std::max(n, lat));
                 }
-                auto readIn = [&](int64_t pos, int cnt) {
-                    std::memset(w.el.data(), 0, (size_t)cnt * sizeof(float));
-                    std::memset(w.er.data(), 0, (size_t)cnt * sizeof(float));
-                    const int avail = (int)std::max<int64_t>(0, std::min<int64_t>(cnt, endS - pos));
-                    if (avail <= 0) return true;
-                    if (!eng.eventSound(p, e, *m, pos, avail, w.el.data(), w.er.data())) return false;
-                    mapChannels(e.channels, w.el.data(), w.er.data(), avail);
-                    return true;
-                };
+                // Where the effects start again (effectRestarts), the event is played as if split there: the part
+                // before gets silence after its end, the part from there on starts the effects afresh, primed with its
+                // first 'lat' samples, as an event of its own would be.
+                const std::vector<int64_t> restarts = effectRestarts(tr, e);
                 AudioEngine::EventState& st = eng.stateOf(e);
-                if (st.pdcNext != at + lat) {
-                    readIn(at, lat);
-                    runChainAt(e.fx, nullptr, w.el.data(), w.er.data(), at, lat);
+                for (int done = 0; done < n;) {
+                    const int64_t x0 = at + done;
+                    const auto nextIt = std::upper_bound(restarts.begin(), restarts.end(), x0);
+                    const int64_t partEnd = nextIt == restarts.end() ? endS : std::min(endS, *nextIt);
+                    const bool partStarts = std::binary_search(restarts.begin(), restarts.end(), x0);
+                    const int cnt = (int)std::min<int64_t>(n - done, partEnd - x0);
+                    auto readPart = [&](int64_t pos, int c) {
+                        std::memset(w.el.data(), 0, (size_t)c * sizeof(float));
+                        std::memset(w.er.data(), 0, (size_t)c * sizeof(float));
+                        const int avail = (int)std::max<int64_t>(0, std::min<int64_t>(c, partEnd - pos));
+                        if (avail <= 0) return true;
+                        if (!eng.eventSound(p, e, *m, pos, avail, w.el.data(), w.er.data())) return false;
+                        mapChannels(e.channels, w.el.data(), w.er.data(), avail);
+                        return true;
+                    };
+                    if (partStarts || st.pdcNext != x0 + lat) {
+                        if (partStarts) restartChain(e.fx);
+                        readPart(x0, lat);
+                        runChainAt(e.fx, nullptr, w.el.data(), w.er.data(), x0, lat);
+                    }
+                    st.pdcNext = x0 + lat + cnt;
+                    if (readPart(x0 + lat, cnt)) {
+                        any = true;
+                        runChainAt(e.fx, nullptr, w.el.data(), w.er.data(), x0 + lat, cnt);
+                        addEventToTrack(tr, e, w, scratch, a + done, cnt);
+                    }
+                    done += cnt;
                 }
-                st.pdcNext = at + lat + n;
-                if (!readIn(at + lat, n)) continue;
-                any = true;
-                runChainAt(e.fx, nullptr, w.el.data(), w.er.data(), at + lat, n);
-                addEventToTrack(tr, e, w, scratch, a, n);
                 continue;
             }
             std::memset(w.el.data(), 0, (size_t)n * sizeof(float));
@@ -1711,7 +1888,7 @@ struct AudioBlockMixer {
             any = true;
             mapChannels(e.channels, w.el.data(), w.er.data(), n);
             // the event's own effects (VEGAS's Audio Event FX), before its level, fades and envelopes
-            if (!e.fx.empty()) runChainAt(e.fx, nullptr, w.el.data(), w.er.data(), start + a, n);
+            if (!e.fx.empty()) runEventChain(tr, e, w.el.data(), w.er.data(), start + a, n);
             addEventToTrack(tr, e, w, scratch, a, n);
         }
         return any;

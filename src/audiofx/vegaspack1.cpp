@@ -142,6 +142,7 @@ public:
         return true;
     }
     void deactivate() override {}
+    void restart() override { started_ = false; }      // the next block starts the effect again, as a jump in time does
     void process(float* left, float* right, int frames, int64_t samplePos, bool playing) override
     {
         (void)playing;

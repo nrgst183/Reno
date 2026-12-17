@@ -243,7 +243,7 @@ protected:
 
 enum class Part {
     None, Corner, Ruler, LoopStrip, MarkerBar, MarkerTag, RegionEndTag, Lane,
-    EventBody, EventLeft, EventRight, FadeIn, FadeOut, EventFx, EventCrop,
+    EventBody, EventLeft, EventRight, FadeIn, FadeOut, EventFx, EventCrop, EventGen,
     EventSnap,
     EventGain,
     EventMenu,
@@ -679,6 +679,23 @@ struct TimelineWidget::Impl {
     bool hasMenuButton(const QRectF& ev) const { return ev.width() >= kEventButton + 10.0 && ev.height() >= kEventButton + 6.0; }
     bool hasFxButton(const QRectF& ev) const { return ev.width() >= 2.0 * kEventButton + 14.0 && ev.height() >= kEventButton + 6.0; }
     bool hasCropButton(const QRectF& ev, bool video) const { return video && ev.width() >= 3.0 * kEventButton + 18.0 && ev.height() >= kEventButton + 6.0; }
+    // VEGAS's Generated Media button, left of Pan/Crop on an event of generated media (Titles & Text, Solid Color ...):
+    // it opens the Media Generator window for the event's media
+    QRectF genButtonRect(const QRectF& ev) const { const QRectF m = menuButtonRect(ev); return m.translated(-3.0 * (m.width() + (eventTitleH(ev) > 0 ? 3.0 : 4.0)), 0); }
+    bool hasGenButton(const QRectF& ev, bool video, const Event& e) const
+    {
+        if (!video || ev.width() < 4.0 * kEventButton + 22.0 || ev.height() < kEventButton + 6.0) return false;
+        const MediaItem* m = app.project().findMedia(e.mediaId);
+        return m && m->generated;
+    }
+    // the leftmost of an event's buttons that it shows (where its title and length text must stop)
+    double buttonsLeft(const QRectF& ev, bool video, const Event& e) const
+    {
+        if (hasGenButton(ev, video, e)) return genButtonRect(ev).left();
+        if (hasCropButton(ev, video)) return cropButtonRect(ev).left();
+        if (hasFxButton(ev)) return fxButtonRect(ev).left();
+        return menuButtonRect(ev).left();
+    }
     bool hasFadeHandles(const QRectF& ev) const { return opt.showFadeHandles && ev.width() >= 24.0; }
     // The gain line (VEGAS's event gain / opacity): straight across the event, level with its gain on a straight scale
     // (the top is 0 dB or 100 %, the bottom silence or nothing; a gain above the top is drawn at the top).
@@ -1102,6 +1119,7 @@ struct TimelineWidget::Impl {
     std::map<QString, FadeLabel> fadeLabels;  // a cross-fade's length ("3.09") measured and laid out once (drawCrossFade)
     void drawFxIcon(QPainter& p, const QRectF& b, const QColor& color, bool bold) const;
     static void drawCropIcon(QPainter& p, const QRectF& b, const QColor& color);
+    static void drawGenIcon(QPainter& p, const QRectF& b);
 
     enum class Icon { Motion, Fx, Mute, Solo, Arm };
 

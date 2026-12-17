@@ -55,6 +55,7 @@ enum Op : uint32_t {
     OpLatency = 20,         // -> samples
     OpPing = 21,
     OpEditorSize = 22,      // -> ok, width, height (what the open window needs now)
+    OpRestart = 23,         // the plug-in starts again, forgetting the sound so far (AudioPlugin::restart)
     // notifications (server -> Reno)
     NotifyHello = 100,      // the server is up: protocol version
     NotifyEditorResize = 101,   // width, height

@@ -551,6 +551,14 @@ public:
         }
     }
 
+    void restart() override
+    {
+        std::shared_ptr<Session> s = cur();
+        if (!active_ || !s || s->dead.load()) return;
+        Buf none;
+        s->call(OpRestart, none, nullptr);
+    }
+
     int latencySamples() override
     {
         std::shared_ptr<Session> s = cur();

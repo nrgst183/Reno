@@ -114,6 +114,7 @@ public:
     bool run();
 
 private:
+    bool runPasses();
     bool fail(const std::string& m)
     {
         if (errorOut_) *errorOut_ = m;
@@ -138,6 +139,7 @@ private:
     void mixMapped(AudioEngine& audio, int n, int64_t s0, AudioBlock& blk);
 
     Project p_;                     // the project as the template asks for it to be rendered
+    int projectRate_ = 0;           // the project's own sample rate when the file's differs (p_ has the file's), else 0
     FxRuntime& fx_;
     const RenderSpec& spec_;
     const double from_, to_;
@@ -186,8 +188,16 @@ void RenderAsJob::prepare()
     renderOutputSize(p_, spec_, &es_.width, &es_.height);
     es_.fpsNum = spec_.fpsNum > 0 && spec_.fpsDen > 0 ? spec_.fpsNum : p_.settings.fpsNum;
     es_.fpsDen = spec_.fpsNum > 0 && spec_.fpsDen > 0 ? spec_.fpsDen : p_.settings.fpsDen;
-    es_.sampleRate = p_.settings.sampleRate;                                    // the sound given is the project's...
-    es_.outSampleRate = spec_.sampleRate > 0 ? spec_.sampleRate : 0;            // ...and the file's may differ
+    // VEGAS mixes the sound of a render at the file's sample rate, effects and all (a 48 kHz project rendered at
+    // 44.1 kHz: the effects run at 44.1 kHz; a hard-clipping Distortion then gives full-scale samples, not ones that
+    // ring from a conversion after it). The effects are made ready at that rate in run() and put back afterwards.
+    if (es_.audio && spec_.sampleRate > 0 && spec_.sampleRate != p_.settings.sampleRate) {
+        projectRate_ = p_.settings.sampleRate;
+        p_.settings.sampleRate = spec_.sampleRate;
+        meter_.reset(spec_.sampleRate);
+    }
+    es_.sampleRate = p_.settings.sampleRate;                                    // the sound given is the file's rate...
+    es_.outSampleRate = spec_.sampleRate > 0 ? spec_.sampleRate : 0;            // ...(or the project's, with none asked for)
     es_.inWidth = turned ? p_.settings.height : p_.settings.width;
     es_.inHeight = turned ? p_.settings.width : p_.settings.height;
     es_.inPixelAspect = p_.settings.pixelAspect > 0 ? (turned ? 1.0 / p_.settings.pixelAspect : p_.settings.pixelAspect) : 1.0;
@@ -712,7 +722,25 @@ bool RenderAsJob::run()
 {
     if (!(to_ > from_)) return fail("nothing to render");
     prepare();
+    if (projectRate_ > 0) {
+        // the effects at the file's sample rate for this render, and back at the project's after it
+        fx_.prepare(p_);
+        struct Back {
+            RenderAsJob& j;
+            ~Back()
+            {
+                Project q = j.p_;
+                q.settings.sampleRate = j.projectRate_;
+                j.fx_.prepare(q);
+            }
+        } back{*this};
+        return runPasses();
+    }
+    return runPasses();
+}
 
+bool RenderAsJob::runPasses()
+{
     for (pass_ = passes_ == 2 ? 1 : 0;;) {
         pe_ = es_;
         firstPassFile_.clear();

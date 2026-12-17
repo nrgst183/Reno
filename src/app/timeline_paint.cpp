@@ -1546,12 +1546,7 @@ void TimelineWidget::Impl::drawEventTitle(QPainter& p, const EventPaint& ev, dou
         p.fillRect(QRectF(vd.left(), vd.top(), vd.width(), titleH), ev.look.title);
         double tx = std::max(r.left(), (double)headerW) + 5.0;
         double textRight = v.right() - 8.0;
-        if (opt.showEventButtons && hasMenuButton(r)) {
-            double left = menuButtonRect(r).left();
-            if (hasFxButton(r)) left = fxButtonRect(r).left();
-            if (hasCropButton(r, ev.row.video)) left = cropButtonRect(r).left();
-            textRight = std::min(textRight, left - 4.0);
-        }
+        if (opt.showEventButtons && hasMenuButton(r)) textRight = std::min(textRight, buttonsLeft(r, ev.row.video, e) - 4.0);
         if (opt.showEventLength && textRight - tx > 90.0) {
             const QFontMetrics lfm(smallFont);
             const QString lt = QString::fromStdString(timecode(e.length, fps()));
@@ -1809,7 +1804,9 @@ void TimelineWidget::Impl::drawEventButtons(QPainter& p, const EventPaint& ev)
             p.setBrush(QColor(255, 255, 255, 70));
             p.drawRoundedRect(b.adjusted(-1, -1, 1, 1), 2.5, 2.5);
         }
-        if (part == Part::EventCrop) {
+        if (part == Part::EventGen) {
+            drawGenIcon(p, b);
+        } else if (part == Part::EventCrop) {
             const bool any = !e.panCrop.empty() || maskActive(e);
             outlined(p, [&](const QColor& col) { drawCropIcon(p, b, any && col.red() == 255 ? kFxOn : col); });
         } else if (part == Part::EventFx) {
@@ -1822,6 +1819,7 @@ void TimelineWidget::Impl::drawEventButtons(QPainter& p, const EventPaint& ev)
             outlined(p, [&](const QColor& col) { drawMenuIcon(p, b, col); });
         }
     };
+    if (hasGenButton(r, ev.row.video, e)) button(genButtonRect(r), Part::EventGen);
     if (hasCropButton(r, ev.row.video)) button(cropButtonRect(r), Part::EventCrop);
     if (hasFxButton(r)) button(fxButtonRect(r), Part::EventFx);
     if (hasMenuButton(r)) button(menuButtonRect(r), Part::EventMenu);
@@ -1885,9 +1883,7 @@ void TimelineWidget::Impl::drawEventLength(QPainter& p, const Event& e, const QR
     if (opt.showEventButtons) {
         const Track* et = nullptr;
         app.project().findEvent(e.id, &et);
-        if (hasCropButton(r, et && et->type == TrackType::Video)) right = std::min(right, cropButtonRect(r).left() - 3.0);
-        else if (hasFxButton(r)) right = std::min(right, fxButtonRect(r).left() - 3.0);
-        else if (hasMenuButton(r)) right = std::min(right, menuButtonRect(r).left() - 3.0);
+        if (hasMenuButton(r)) right = std::min(right, buttonsLeft(r, et && et->type == TrackType::Video, e) - 3.0);
     }
     if (w < right - std::max(r.left(), v.left()) - 20.0) {
         const QRectF box(right - w, v.bottom() - fm.height() - 4.0, w, fm.height() + 2.0);

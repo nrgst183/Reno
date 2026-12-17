@@ -283,6 +283,10 @@ public:
             if (plugin) plugin->deactivate();
             reply(r, out);
             break;
+        case OpRestart:
+            if (plugin) plugin->restart();
+            reply(r, out);
+            break;
         case OpSetChannels: {
             const int n = in.getI32();
             const bool ok = plugin && plugin->setChannels(n);

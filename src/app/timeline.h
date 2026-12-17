@@ -263,6 +263,8 @@ public:
     // Tests: what an audio track's output meter shows, as if Playback had published these peaks (0..1, left and right).
     void showTrackMeterLevels(uint64_t trackId, float left, float right);
     QRect eventButtonRect(uint64_t eventId, bool panCrop) const;
+    // the Generated Media button of an event of generated media (empty when the event shows none)
+    QRect eventGenButtonRect(uint64_t eventId) const;
     QRect eventMenuRect(uint64_t eventId) const;
     // The hamburger menus without showing them; the event header (its title bar, empty if it has none); the Edit
     // Visible Button Set dialog ('run' is given the dialog to accept or reject); Expand Track Layers' sub-lanes (an

@@ -320,6 +320,10 @@ public:
     // 'besideOthers': a paste that would start inside an event already on its track goes on to that event's end (Paste
     // Insert, which pushes the later events along, pastes exactly at the cursor)
     void pasteAtCursor(bool besideOthers = true);
+    // VEGAS's Paste Options question, asked when what is pasted has generated media (Titles & Text ...): 1 "Create a
+    // new copy of the source media" (the pasted events get media of their own, so changing one leaves the others), 0
+    // "Create a reference to the original media" (they share it), -1 nothing is pasted. Not set: a reference.
+    std::function<int()> askPasteGenerated;
     void groupSelection(bool group);
     bool hasClipboard() const { return !clipboard_.empty(); }
     // Edit > Switches > Lock: locked events cannot be moved, trimmed, split or deleted.

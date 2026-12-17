@@ -840,6 +840,15 @@ public:
         }
     }
 
+    // starts again with nothing of the sound so far (as playback starting elsewhere does)
+    void restart() override
+    {
+        std::lock_guard<std::mutex> lk(mutex);
+        if (!dmo || !active || crashed.load() || !comEnsure(false)) return;
+        dmo->Flush();
+        fifo.clear();
+    }
+
     void process(float* left, float* right, int frames, int64_t samplePos, bool playing) override
     {
         std::unique_lock<std::mutex> lk(mutex, std::try_to_lock);
@@ -1997,6 +2006,15 @@ public:
     {
         std::lock_guard<std::mutex> lk(mutex);
         stopGraph();
+    }
+
+    // starts again with nothing of the sound so far: the next sample is marked as a discontinuity
+    void restart() override
+    {
+        std::lock_guard<std::mutex> lk(mutex);
+        if (!running) return;
+        discontinuity = true;
+        sinkPin->clearFifo();
     }
 
     void process(float* left, float* right, int frames, int64_t samplePos, bool playing) override

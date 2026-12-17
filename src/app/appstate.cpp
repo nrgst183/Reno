@@ -1572,9 +1572,35 @@ void AppState::cutSelection()
 void AppState::pasteAtCursor(bool besideOthers)
 {
     if (clipboard_.empty()) return;
+    // generated media: a copy of its own for what is pasted, or the same media, as the user says
+    bool copyGenerated = false;
+    bool anyGenerated = false;
+    for (const auto& c : clipboard_)
+        if (const MediaItem* m = project_.findMedia(c.event.mediaId))
+            if (m->generated) anyGenerated = true;
+    if (anyGenerated && askPasteGenerated) {
+        const int answer = askPasteGenerated();
+        if (answer < 0) return;
+        copyGenerated = answer == 1;
+        if (copyGenerated) fx.captureStates(project_);         // the generators' settings as they are now
+    }
     const double at = project_.quantize(cursor_);
     std::set<uint64_t> made;
     edit("Paste", [&](Project& p) {
+        std::map<uint64_t, uint64_t> mediaCopies;           // a generated media item -> its copy (one per item, shared by the events pasted)
+        auto copyOf = [&](uint64_t mediaId) {
+            if (!copyGenerated) return mediaId;
+            auto it = mediaCopies.find(mediaId);
+            if (it != mediaCopies.end()) return it->second;
+            const MediaItem* src = p.findMedia(mediaId);
+            if (!src || !src->generated) return mediaId;
+            MediaItem m = *src;
+            m.id = p.newId();
+            m.generator.id = p.newId();
+            p.media.push_back(m);
+            mediaCopies.emplace(mediaId, m.id);
+            return m.id;
+        };
         // onto the current track (if right for the first item) and the tracks below it, else where they came from
         int base = -1;
         for (size_t k = 0; k < p.tracks.size(); ++k)
@@ -1616,6 +1642,8 @@ void AppState::pasteAtCursor(bool besideOthers)
             e.id = p.newId();
             e.start = at + shift + (c.event.start - clipboardStart_);
             renewFx(p, e);
+            e.mediaId = copyOf(e.mediaId);
+            for (Take& t : e.takes) t.mediaId = copyOf(t.mediaId);
             if (e.group) {
                 auto it = groups.find(e.group);
                 if (it == groups.end()) it = groups.emplace(e.group, p.newId()).first;

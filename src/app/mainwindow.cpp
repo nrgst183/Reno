@@ -1416,6 +1416,7 @@ void MainWindow::buildStatusBar()
     statusBar()->setFixedHeight(20);
     statusText_->setText("Complete: 00:00:00");     // what VEGAS's status bar shows while nothing is going on
     AppState::get().onStatus = [this](const std::string& s) { statusText_->setText(QString::fromStdString(s)); };
+    AppState::get().askPasteGenerated = [this] { return askPasteGenerated(this); };
 }
 
 // The free disk space shown every 30 seconds, and the timer that plays automation takes (it runs only while one is

@@ -624,6 +624,63 @@ int main(int argc, char** argv)
         uitest::mouseClick(&w, w.eventButtonRect(ids.e3, false).center());
         check(fxCalls == 2 && fxTarget.kind == FxTarget::Event && fxTarget.id == ids.e3, "the event's FX button opens the event's effects",
               strfmt("%d %d", fxCalls, (int)fxTarget.kind));
+        // An event of generated media has VEGAS's Generated Media button, left of Pan/Crop: it opens the Media Generator.
+        // Pasting it asks VEGAS's Paste Options question (a new copy of the media, or the same media).
+        {
+            const uint64_t gen = st().addGeneratedMedia("com.vegascreativesoftware:titlesandtext", "Titles & Text");
+            uint64_t ge = 0;
+            st().edit("Generated", [&](Project& p) { ge = addEvent(p, ids.v1, gen, 11.0, 4.0); });
+            uitest::settle(80);
+            const QRect gb = w.eventGenButtonRect(ge), cb = w.eventButtonRect(ge, true);
+            check(!gb.isEmpty() && !cb.isEmpty() && gb.right() < cb.left() && std::abs(gb.top() - cb.top()) <= 1,
+                  "an event of generated media has the Generated Media button, left of Pan/Crop",
+                  strfmt("gen %d,%d %dx%d crop %d,%d", gb.x(), gb.y(), gb.width(), gb.height(), cb.x(), cb.y()));
+            check(w.eventGenButtonRect(ids.e3).isEmpty(), "an event of a media file has no Generated Media button");
+            const int before = fxCalls;
+            uitest::mouseClick(&w, gb.center());
+            check(fxCalls == before + 1 && fxTarget.kind == FxTarget::Generator && fxTarget.id == gen,
+                  "the Generated Media button opens the media generator of the event's media", strfmt("%d %d", fxCalls - before, (int)fxTarget.kind));
+
+            int asked = 0, answer = 1;
+            st().askPasteGenerated = [&] { ++asked; return answer; };
+            st().setSelection(std::set<uint64_t>{ge});
+            st().copySelection();
+            const size_t mediaBefore = st().project().media.size();
+            auto pasteAt = [&](double t) {
+                st().setCursor(t);
+                st().pasteAtCursor();
+                const std::set<uint64_t> s = st().selection();
+                return s.size() == 1 && !s.count(ge) ? *s.begin() : (uint64_t)0;
+            };
+            const uint64_t p1 = pasteAt(16.0);
+            const Event* e1 = p1 ? ev(p1) : nullptr;
+            const MediaItem* m1 = e1 ? st().project().findMedia(e1->mediaId) : nullptr;
+            const MediaItem* m0 = st().project().findMedia(gen);
+            check(asked == 1 && m1 && m0 && m1->id != gen && m1->generated && m1->generator.pluginId == m0->generator.pluginId &&
+                      m1->generator.id != m0->generator.id && st().project().media.size() == mediaBefore + 1,
+                  "Paste Options, a new copy: the pasted event has generated media of its own", strfmt("asked %d", asked));
+            answer = 0;
+            const uint64_t p2 = pasteAt(21.0);
+            check(asked == 2 && p2 && ev(p2)->mediaId == gen && st().project().media.size() == mediaBefore + 1,
+                  "Paste Options, a reference: the pasted event shares the media");
+            answer = -1;
+            size_t eventsBefore = 0;
+            for (const Track& t : st().project().tracks) eventsBefore += t.events.size();
+            st().setCursor(26.0);
+            st().pasteAtCursor();
+            size_t eventsAfter = 0;
+            for (const Track& t : st().project().tracks) eventsAfter += t.events.size();
+            check(asked == 3 && eventsAfter == eventsBefore, "Paste Options closed: nothing is pasted");
+            st().askPasteGenerated = nullptr;
+            const uint64_t copyMedia = m1 ? m1->id : 0;
+            st().edit("Clean up", [&](Project& p) {
+                for (Track& t : p.tracks)
+                    t.events.erase(std::remove_if(t.events.begin(), t.events.end(), [&](const Event& e) { return e.mediaId == gen || (copyMedia && e.mediaId == copyMedia); }), t.events.end());
+                p.media.erase(std::remove_if(p.media.begin(), p.media.end(), [&](const MediaItem& m) { return m.id == gen || m.id == copyMedia; }), p.media.end());
+            });
+            st().setSelection(std::set<uint64_t>());
+            uitest::settle(50);
+        }
         // renaming
         const QPoint nameAt = part(ids.v1, TimelineWidget::PartName).center();
         uitest::mouseDoubleClick(&w, nameAt);

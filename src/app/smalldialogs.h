@@ -20,6 +20,9 @@ struct PasteRepeatChoice {
 };
 bool askPasteRepeat(QWidget* parent, PasteRepeatChoice& out);
 extern std::function<void(QWidget*)> pasteRepeatDialogShown;
+// VEGAS's Paste Options, asked when pasting events with generated media (AppState::askPasteGenerated's answer).
+int askPasteGenerated(QWidget* parent);
+extern std::function<void(QWidget*)> pasteGeneratedDialogShown;
 
 }  // namespace app
 }  // namespace reno
