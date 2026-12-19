@@ -504,7 +504,7 @@ void TimelineWidget::Impl::changeTrackHeights(int dir)
                 auto it = next.find(t.id);
                 if (it != next.end()) t.height = it->second;
             }
-        });
+        }, true);
     layout();
     updateBars();
     q->update();
@@ -575,7 +575,7 @@ void TimelineWidget::Impl::updateTrackEdge(const QPointF& pos)
     app.dragUpdate([&](Project& p) {
         for (const auto& x : base)
             if (Track* t = p.findTrack(x.first)) t->height = clampTrackH(x.second + dy);
-    });
+    }, true);
     int shown = 0;
     for (const auto& x : base)
         if (x.first == drag.hit.track) shown = clampTrackH(x.second + dy);

@@ -135,18 +135,21 @@ void AppState::notify(int changes)
 static uint64_t gDragFxSig = 0;
 static bool gSkipFxPrepare = false;
 
-void AppState::afterChange(int extra)
+void AppState::afterChange(int extra, bool layoutOnly)
 {
     for (auto& t : project_.tracks) t.sortEvents();
     project_.autoCrossfades = autoCrossfades_;
     project_.quickFade = prefs.quickFadeEdits ? std::min(1000.0, std::max(1.0, prefs.quickFadeMs)) / 1000.0 : 0.0;
-    if (!gSkipFxPrepare) fx.prepare(project_);
+    if (!gSkipFxPrepare && !layoutOnly) fx.prepare(project_);
     {
         std::lock_guard<std::mutex> lk(snapMutex_);
         snapshot_ = std::make_shared<const Project>(project_);
     }
     ++revision_;
-    autoproxy::Worker::get().projectChanged(snapshot());
+    if (!layoutOnly) {
+        ++contentRevision_;
+        autoproxy::Worker::get().projectChanged(snapshot());
+    }
     int more = 0;
     // looked up through the const project: the non-const findEvent hands out an event to change, which makes the track's events
     // its own copy (every step of a drag copied the dragged track's events a second time, only to read them)
@@ -179,15 +182,15 @@ void AppState::trimUndo()
     if (undo_.size() > most) undo_.erase(undo_.begin(), undo_.begin() + (std::ptrdiff_t)(undo_.size() - most));
 }
 
-void AppState::commit(const std::string& what, Project before)
+void AppState::commit(const std::string& what, Project before, bool layoutOnly)
 {
-    refreshAutoNormalize(before);
+    if (!layoutOnly) refreshAutoNormalize(before);
     undo_.push_back({what, std::move(before), {}});
     trimUndo();
     redo_.clear();
     const bool wasDirty = dirty_;
     dirty_ = true;
-    afterChange(wasDirty ? 0 : kFile);
+    afterChange(wasDirty ? 0 : kFile, layoutOnly);
 }
 
 // Auto Normalize: an event with the switch whose media part changed since 'before' (or is new, e.g. the right half of a
@@ -239,12 +242,12 @@ void AppState::setAutoNormalize(const std::set<uint64_t>& ids, bool on)
     });
 }
 
-void AppState::edit(const std::string& what, const std::function<void(Project&)>& fn)
+void AppState::edit(const std::string& what, const std::function<void(Project&)>& fn, bool layoutOnly)
 {
     if (dragging_) cancelDrag();
     Project before = project_;
     fn(project_);
-    commit(what, std::move(before));
+    commit(what, std::move(before), layoutOnly);
 }
 
 void AppState::editFx(const std::string& what, const std::function<void(Project&)>& fn, const std::vector<uint64_t>& fxSlots)
@@ -330,18 +333,23 @@ void AppState::beginDrag()
     if (dragging_) cancelDrag();
     dragging_ = true;
     dragUpdated_ = false;
+    dragLayoutOnly_ = true;
     dragBase_ = project_;
     gDragFxSig = fxSlotsSignature(project_);
 }
 
-void AppState::dragUpdate(const std::function<void(Project&)>& fn)
+void AppState::dragUpdate(const std::function<void(Project&)>& fn, bool layoutOnly)
 {
     if (!dragging_) return;
     dragUpdated_ = true;
     project_ = dragBase_;
     fn(project_);
+    // (once a step of the drag changed the content, every later one counts as a content change: it starts again from
+    // the base, so it takes that change back)
+    const bool layout = layoutOnly && dragLayoutOnly_;
+    dragLayoutOnly_ = layout;
     gSkipFxPrepare = fxSlotsSignature(project_) == gDragFxSig;
-    afterChange();
+    afterChange(0, layout);
     gSkipFxPrepare = false;
 }
 
@@ -355,7 +363,7 @@ void AppState::endDrag(const std::string& what)
     // so first test: not changed at all, or plainly moved; only otherwise compare in full.
     if (!dragUpdated_) return;
     if (!plainlyDifferent(before, project_) && before.toJson().dump() == project_.toJson().dump()) return;
-    commit(what, std::move(before));
+    commit(what, std::move(before), dragLayoutOnly_);
 }
 
 // Do 'a' and 'b' differ in what a timeline drag changes (events moved, trimmed, faded; track order or count)? False says
@@ -384,7 +392,7 @@ void AppState::cancelDrag()
     dragging_ = false;
     project_ = dragBase_;
     dragBase_ = Project();
-    afterChange();
+    afterChange(0, dragLayoutOnly_);
 }
 
 void AppState::undo()

@@ -224,7 +224,7 @@ void TimelineWidget::resetTrackHeights()
     AppState& app = AppState::get();
     bool own = false;
     for (const Track& t : app.project().tracks) own = own || t.height > 0;
-    if (own) app.edit("Default Track Heights", [](Project& p) { for (Track& t : p.tracks) t.height = 0; });
+    if (own) app.edit("Default Track Heights", [](Project& p) { for (Track& t : p.tracks) t.height = 0; }, true);
     d->layout();
     d->updateBars();
     update();

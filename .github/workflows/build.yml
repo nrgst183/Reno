@@ -152,7 +152,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - name: Install packages
-        run: brew install ninja ffmpeg
+        # Homebrew has no bottles for Intel Macs any more: there it builds FFmpeg and its dependencies from source, and
+        # linking one of them (Python) can clash with the runner's own copy and fail the command although FFmpeg itself
+        # was installed. What matters is FFmpeg's libraries, so that is what is checked.
+        run: |
+          brew install ninja ffmpeg || echo "brew install reported a problem; checking for FFmpeg's libraries"
+          test -f "$(brew --prefix)/lib/libavcodec.dylib"
+          test -f "$(brew --prefix)/lib/libavformat.dylib"
+          command -v ninja
 
       - name: Install Qt
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06  # v4.5.0

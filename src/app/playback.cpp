@@ -159,7 +159,8 @@ Playback::Playback() : app_(AppState::get()), video_(pool_, app_.fx), audio_(poo
     });
     idleWarmThread_ = std::thread([this] { idleWarmLoop(); });
     listener_ = app_.addListener([this, shownPath = std::make_shared<std::string>(), serial = std::make_shared<uint64_t>(app_.projectSerial()),
-                                  media = std::make_shared<std::map<uint64_t, std::pair<bool, double>>>()](int changes) {
+                                  media = std::make_shared<std::map<uint64_t, std::pair<bool, double>>>(),
+                                  content = std::make_shared<uint64_t>(app_.contentRevision())](int changes) {
         if ((changes & kFile) && app_.path() != *shownPath) {
             *shownPath = app_.path();
             pool_.clear();
@@ -190,6 +191,10 @@ Playback::Playback() : app_(AppState::get()), video_(pool_, app_.fx), audio_(poo
             media->swap(now);
             if (reread) pool_.clear();
         }
+        // a change that only lays the timeline out (dragging a track's height) leaves what is heard and seen alone:
+        // playback keeps the sound it mixed and the frames it made (throwing them away on every mouse move stalled it)
+        if ((changes & kProject) && app_.contentRevision() == *content) changes &= ~kProject;
+        *content = app_.contentRevision();
         if (changes & (kProject | kFxParams)) {
             if (changes & kProject) {
                 std::lock_guard<std::mutex> lk(audioMutex_);
@@ -1739,7 +1744,7 @@ static uint64_t stampMix(uint64_t h, uint64_t v)
 
 uint64_t Playback::frameStamp() const
 {
-    uint64_t h = stampMix(0x5EED, app_.revision());
+    uint64_t h = stampMix(0x5EED, app_.contentRevision());
     // (the multicamera grid is not an ordinary frame: frames kept before it was turned on are not shown with it)
     if (multicam_.load()) h = stampMix(h, 0x3C4A);
     h = stampMix(h, app_.fx.videoRevision());

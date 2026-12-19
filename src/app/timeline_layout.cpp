@@ -501,7 +501,7 @@ void TimelineWidget::Impl::barEdgeDrag(bool vertical, int phase, int edge, doubl
             const int h = clampTrackH((int)std::lround(it->second * f));
             t.height = h == def ? 0 : h;
         }
-    });
+    }, true);
     layout();
     double T2 = 0;
     for (const Row& r : rows) T2 += r.h;
@@ -655,10 +655,10 @@ void TimelineWidget::Impl::zoomTracks(int a, int b)
                 auto it = next.find(t.id);
                 if (it != next.end()) t.height = it->second;
             }
-        });
+        }, true);
     layout();
     updateBars();
-    if (a < (int)rows.size()) setScrollY(rows[(size_t)a].y);
+    if (a <(int)rows.size()) setScrollY(rows[(size_t)a].y);
     q->update();
 }
 

@@ -164,14 +164,18 @@ public:
     const Project& project() const { return project_; }
     std::shared_ptr<const Project> snapshot() const;        // any thread
     uint64_t revision() const { return revision_.load(); }  // any thread; changes with every project change
+    // Any thread; changes with every project change that can change what is heard or seen (not with one that only lays
+    // the timeline out differently, such as track heights).
+    uint64_t contentRevision() const { return contentRevision_.load(); }
 
-    // One undoable change: fn alters the project; 'what' names it in the Edit menu.
-    void edit(const std::string& what, const std::function<void(Project&)>& fn);
+    // One undoable change: fn alters the project; 'what' names it in the Edit menu. 'layoutOnly': fn changes only how
+    // the timeline is laid out (track heights), so playback goes on with what it has mixed and drawn.
+    void edit(const std::string& what, const std::function<void(Project&)>& fn, bool layoutOnly = false);
     // edit() that also changes effect settings (FxSlot::state of 'fxSlots'); running plug-ins follow, undo/redo restore them.
     void editFx(const std::string& what, const std::function<void(Project&)>& fn, const std::vector<uint64_t>& fxSlots);
     // A drag: each dragUpdate restarts from the project at beginDrag; endDrag is one undo step.
     void beginDrag();
-    void dragUpdate(const std::function<void(Project&)>& fn);
+    void dragUpdate(const std::function<void(Project&)>& fn, bool layoutOnly = false);
     void endDrag(const std::string& what);
     void cancelDrag();
     bool dragging() const { return dragging_; }
@@ -444,21 +448,23 @@ private:
         Project before;
         std::vector<uint64_t> fxSlots;      // effects restored from the project on undo/redo
     };
-    void commit(const std::string& what, Project before);
+    void commit(const std::string& what, Project before, bool layoutOnly = false);
     void refreshAutoNormalize(const Project& before);
     void trimUndo();
     void restoreFxStates(const std::vector<uint64_t>& ids);
     std::map<uint64_t, Json> fxEdits_;      // edits begun: state before
     QTimer* autoSaveTimer_ = nullptr;
-    void afterChange(int extra = 0);
+    void afterChange(int extra = 0, bool layoutOnly = false);
     Project project_;
     mutable std::mutex snapMutex_;
     std::shared_ptr<const Project> snapshot_;
     std::atomic<uint64_t> revision_{1};
+    std::atomic<uint64_t> contentRevision_{1};
     std::vector<Step> undo_, redo_;
     bool autoCrossfades_ = true;
     bool dragging_ = false;
     bool dragUpdated_ = false;
+    bool dragLayoutOnly_ = true;            // every dragUpdate so far was layout only
     static bool plainlyDifferent(const Project& a, const Project& b);
     Project dragBase_;
     std::string path_;
