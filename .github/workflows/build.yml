@@ -151,14 +151,35 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
-      - name: Install packages
-        # Homebrew has no bottles for Intel Macs any more: there it builds FFmpeg and its dependencies from source, and
-        # linking one of them (Python) can clash with the runner's own copy and fail the command although FFmpeg itself
-        # was installed. What matters is FFmpeg's libraries, so that is what is checked.
+      - name: Install packages (Apple Silicon)
+        if: matrix.arch == 'arm64'
         run: |
-          brew install ninja ffmpeg || echo "brew install reported a problem; checking for FFmpeg's libraries"
-          test -f "$(brew --prefix)/lib/libavcodec.dylib"
-          test -f "$(brew --prefix)/lib/libavformat.dylib"
+          brew install ninja ffmpeg
+          echo "FFMPEG_PREFIX=$(brew --prefix)" >> "$GITHUB_ENV"
+
+      # Homebrew has no bottles for Intel Macs any more: "brew install ffmpeg" there builds about 20 packages from
+      # source (CMake, Python, x265, ...) and ran past an hour. conda-forge still builds FFmpeg for Intel Macs (the full
+      # GPL build: x264, x265, SVT-AV1, libvpx, LAME, Opus, ...), so it comes from there, with micromamba.
+      - name: Install FFmpeg (Intel)
+        if: matrix.arch == 'x64'
+        uses: mamba-org/setup-micromamba@f457c30a868e4760d3a6fcea5f25dc655b8edf39  # v3.2.1
+        with:
+          micromamba-root-path: ${{ runner.temp }}/micromamba
+          environment-name: ffmpeg
+          create-args: -c conda-forge ffmpeg=9.1=gpl_*
+          cache-environment: true
+          post-cleanup: none
+
+      - name: Install packages (Intel)
+        if: matrix.arch == 'x64'
+        run: |
+          brew list ninja >/dev/null 2>&1 || HOMEBREW_NO_AUTO_UPDATE=1 brew install ninja
+          echo "FFMPEG_PREFIX=$RUNNER_TEMP/micromamba/envs/ffmpeg" >> "$GITHUB_ENV"
+
+      - name: Check FFmpeg
+        run: |
+          test -f "$FFMPEG_PREFIX/lib/libavcodec.dylib"
+          test -f "$FFMPEG_PREFIX/lib/libavformat.dylib"
           command -v ninja
 
       - name: Install Qt
@@ -172,7 +193,7 @@ jobs:
           cache: true
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRENO_WITH_TESTS=OFF "-DRENO_VERSION=${{ needs.version.outputs.version }}" -DRENO_FFMPEG_DIR="$(brew --prefix)"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRENO_WITH_TESTS=OFF "-DRENO_VERSION=${{ needs.version.outputs.version }}" -DRENO_FFMPEG_DIR="$FFMPEG_PREFIX"
 
       - name: Build
         run: cmake --build build
