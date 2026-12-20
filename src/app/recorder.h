@@ -8,6 +8,7 @@
 #include <QPair>
 #include <QString>
 #include <QStringList>
+#include <atomic>
 #include <functional>
 class QMenu;
 #include <cstdio>
@@ -130,6 +131,37 @@ private:
     std::vector<char> buf_;
 };
 
+// The waveform of a recording as it comes in, for the timeline to draw before the file is finished: the lowest and
+// highest sample of each 1/200 s (as the timeline's own waveforms, tl::kPeakPerSecond), packed to -127..127. One
+// thread pushes (the input's), others read below count() without a lock: what is stored never moves, and count() is
+// published only after the peaks below it are written.
+class LivePeaks {
+public:
+    static const int kPerSecond = 200;
+    static const int kCoarse = 64;              // a coarse peak per this many, for drawing a long recording zoomed out
+    explicit LivePeaks(int sampleRate);
+    void push(const float* left, const float* right, int frames);   // right null: mono
+    int64_t count() const { return count_.load(std::memory_order_acquire); }
+    int64_t samples() const { return samples_.load(std::memory_order_acquire); }
+    int sampleRate() const { return rate_; }
+    // The lowest and highest peak of [from, to) (clipped to what has come in); false if none.
+    bool range(int64_t from, int64_t to, int& lo, int& hi) const;
+
+private:
+    static const int kChunk = 1 << 16;          // peaks a chunk (about 5.5 minutes)
+    static const int kMaxChunks = 256;          // about 23 hours
+    struct Chunk {
+        int8_t lo[kChunk], hi[kChunk];
+        int8_t coarseLo[kChunk / kCoarse], coarseHi[kChunk / kCoarse];
+    };
+    std::unique_ptr<Chunk> chunks_[kMaxChunks];
+    std::atomic<int64_t> count_{0}, samples_{0};
+    int rate_;
+    int64_t in_ = 0;                            // samples taken in (the writer's)
+    float lo_ = 1.f, hi_ = -1.f;                // the peak being gathered
+    int coarseLo_ = 127, coarseHi_ = -127;      // the coarse peak being gathered
+};
+
 class Recorder {
 public:
     explicit Recorder(Playback* playback);
@@ -145,6 +177,16 @@ public:
     std::vector<uint64_t> stop();
     bool recording() const { return recording_; }
     double recordedSeconds() const;
+
+    // What a recording in progress has put down so far on a track, for the timeline to draw. While Loop Playback is on,
+    // only the current pass (the take that will be the active one). Timeline time t shows the recording's sound at
+    // fileStart + (t - start) seconds.
+    struct LiveTake {
+        uint64_t track = 0;
+        double start = 0, end = 0, fileStart = 0;
+        std::shared_ptr<const LivePeaks> peaks;
+    };
+    std::vector<LiveTake> liveTakes() const;
 
     void setArmed(uint64_t trackId, bool armed);
     bool armed(uint64_t trackId) const;
@@ -184,6 +226,7 @@ private:
     std::vector<RecordSource> sources_;
     std::vector<std::vector<uint64_t>> targets_;       // per source: the events (of its tracks) it records into
     std::vector<std::unique_ptr<WavWriter>> writers_;
+    std::vector<std::shared_ptr<LivePeaks>> live_;      // per source, while recording
     std::vector<std::string> files_;
     std::string lastFile_;
     std::vector<std::string> lastFiles_;

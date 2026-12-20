@@ -566,6 +566,7 @@ void Recorder::inputBusSound(uint64_t id, const float* l, const float* r, int fr
 void Recorder::sink(int source, const float* l, const float* r, int frames)
 {
     if (source >= 0 && source < (int)writers_.size() && writers_[(size_t)source]->isOpen()) writers_[(size_t)source]->write(l, r, frames);
+    if (source >= 0 && source < (int)live_.size()) live_[(size_t)source]->push(l, r, frames);
 }
 
 // Input Monitoring: the sound of an armed track's input is heard through the track's effects and fader (during recording;
@@ -592,6 +593,103 @@ bool Recorder::monitorSound(const Track& tr, int64_t start, float* l, float* r, 
         if (any && !into) return false;
     }
     return inputHub().read(tr.id | (1ull << 62), tr.recordInput.device, tr.recordInput.first, tr.recordInput.channels, l, r, n);
+}
+
+namespace {
+int8_t packLive(float v) { return (int8_t)std::lround(std::max(-1.f, std::min(1.f, v)) * 127.f); }
+}
+
+LivePeaks::LivePeaks(int sampleRate) : rate_(sampleRate > 0 ? sampleRate : 48000) { chunks_[0].reset(new Chunk()); }
+
+void LivePeaks::push(const float* left, const float* right, int frames)
+{
+    int64_t n = count_.load(std::memory_order_relaxed);
+    for (int k = 0; k < frames; ++k) {
+        const float a = left[k], b = right ? right[k] : a;
+        lo_ = std::min(lo_, std::min(a, b));
+        hi_ = std::max(hi_, std::max(a, b));
+        ++in_;
+        // peak n covers the samples [n, n + 1) * rate / kPerSecond
+        if (in_ * kPerSecond < (n + 1) * (int64_t)rate_) continue;
+        const int64_t c = n / kChunk;
+        if (c >= kMaxChunks) {      // as long as is kept: the rest is not drawn
+            lo_ = 1.f;
+            hi_ = -1.f;
+            continue;
+        }
+        if (!chunks_[c]) chunks_[c].reset(new Chunk());
+        Chunk& ch = *chunks_[c];
+        const int i = (int)(n % kChunk);
+        ch.lo[i] = packLive(lo_);
+        ch.hi[i] = packLive(hi_);
+        coarseLo_ = std::min<int>(coarseLo_, ch.lo[i]);
+        coarseHi_ = std::max<int>(coarseHi_, ch.hi[i]);
+        if ((i + 1) % kCoarse == 0) {
+            ch.coarseLo[i / kCoarse] = (int8_t)coarseLo_;
+            ch.coarseHi[i / kCoarse] = (int8_t)coarseHi_;
+            coarseLo_ = 127;
+            coarseHi_ = -127;
+        }
+        lo_ = 1.f;
+        hi_ = -1.f;
+        ++n;
+    }
+    count_.store(n, std::memory_order_release);
+    samples_.store(in_, std::memory_order_release);
+}
+
+bool LivePeaks::range(int64_t from, int64_t to, int& lo, int& hi) const
+{
+    from = std::max<int64_t>(0, from);
+    to = std::min(to, count());
+    if (from >= to) return false;
+    int l = 127, h = -127;
+    for (int64_t k = from; k < to;) {
+        const Chunk& ch = *chunks_[k / kChunk];
+        const int i = (int)(k % kChunk);
+        if (i % kCoarse == 0 && k + kCoarse <= to) {        // a whole coarse peak (complete: it is below count())
+            l = std::min<int>(l, ch.coarseLo[i / kCoarse]);
+            h = std::max<int>(h, ch.coarseHi[i / kCoarse]);
+            k += kCoarse;
+            continue;
+        }
+        l = std::min<int>(l, ch.lo[i]);
+        h = std::max<int>(h, ch.hi[i]);
+        ++k;
+    }
+    lo = l;
+    hi = h;
+    return true;
+}
+
+std::vector<Recorder::LiveTake> Recorder::liveTakes() const
+{
+    std::vector<LiveTake> out;
+    std::lock_guard<std::mutex> lk(mutex_);
+    if (!recording_ || stopping_) return out;
+    const AppState& app = AppState::get();
+    const bool loop = app.loopOn && app.loopEnd > app.loopStart;
+    for (size_t i = 0; i < live_.size() && i < sources_.size(); ++i) {
+        LiveTake t;
+        const double secs = (double)live_[i]->samples() / rate_;
+        t.start = startTime_;
+        t.end = startTime_ + secs;
+        t.peaks = live_[i];
+        if (loop) {
+            // past the loop's end: the pass going on now, from the loop's start (as commitRecording makes the takes)
+            const double first = std::max(0.0, app.loopEnd - startTime_), len = app.loopEnd - app.loopStart;
+            if (secs > first) {
+                t.fileStart = first + std::floor((secs - first) / len) * len;
+                t.start = app.loopStart;
+                t.end = app.loopStart + (secs - t.fileStart);
+            }
+        }
+        for (uint64_t tid : sources_[i].tracks) {
+            t.track = tid;
+            out.push_back(t);
+        }
+    }
+    return out;
 }
 
 double Recorder::recordedSeconds() const
@@ -718,6 +816,8 @@ bool Recorder::start(std::string* error)
     }
     {
         std::lock_guard<std::mutex> lk(mutex_);
+        live_.clear();
+        for (size_t i = 0; i < sources_.size(); ++i) live_.push_back(std::make_shared<LivePeaks>(rate_));
         router_.setup(sources_, [this](int s, const float* l, const float* r, int n) { sink(s, l, r, n); });
     }
     tracks_.assign(app.armedTracks.begin(), app.armedTracks.end());
@@ -752,6 +852,7 @@ std::vector<uint64_t> Recorder::stop()
     {
         std::lock_guard<std::mutex> lk(mutex_);
         recording_ = false;
+        live_.clear();
         for (auto& w : writers_) {
             frames.push_back(w->frames());
             ok = w->finish() && ok;
