@@ -156,6 +156,34 @@ int main(int argc, char** argv)
     app.undo();
     uitest::settle();
     check(ev(V)->panCrop.empty(), "pan/crop: undo takes the drag back");
+    // the arrows nudge the box a pixel of the view (Shift: ten), so further when zoomed out (as VEGAS); a run of nudges
+    // is one undo step
+    {
+        const size_t steps = app.undoCount();
+        const QRectF a = view->property("area").toRectF();
+        view->setFocus();
+        for (int k = 0; k < 3; ++k) uitest::key(view, Qt::Key_Right);
+        uitest::key(view, Qt::Key_Down, Qt::ShiftModifier);
+        uitest::settle();
+        const auto& ks = ev(V)->panCrop;
+        check(ks.size() == 1 && near(ks[0].cx, 0.5 + 3.0 / a.width(), 1e-9) && near(ks[0].cy, 0.5 + 10.0 / a.height(), 1e-9) && near(ks[0].w, 1.0),
+              "pan/crop: arrow keys nudge the box a view pixel, Shift ten", ks.size() == 1 ? num(ks[0].cx * a.width()) + ", " + num(ks[0].cy * a.height()) : num(ks.size()));
+        check(app.undoCount() == steps + 1 && app.undoName() == "Event Pan/Crop: Nudge", "pan/crop: nudges in a row are one undo step", app.undoName());
+        app.undo();
+        uitest::settle();
+        check(ev(V)->panCrop.empty(), "pan/crop: undo takes all the nudges back");
+        // zoomed out to half, a nudge goes twice as far
+        uitest::wheel(view, a.center().toPoint(), -120);
+        uitest::settle();
+        const QRectF z = view->property("area").toRectF();
+        uitest::key(view, Qt::Key_Right, Qt::ShiftModifier);
+        uitest::settle();
+        check(z.width() < a.width() - 1 && ev(V)->panCrop.size() == 1 && near(ev(V)->panCrop[0].cx, 0.5 + 10.0 / z.width(), 1e-9),
+              "pan/crop: zoomed out, a nudge moves further", num(a.width()) + " -> " + num(z.width()));
+        app.undo();
+        uitest::wheel(view, a.center().toPoint(), 120);
+        uitest::settle();
+    }
     // sizing: drag the bottom right corner half way to the middle (keeps the shape, about the centre)
     drag(view, at(view, 1.0, 1.0), at(view, 0.75, 0.75));
     {
