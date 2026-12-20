@@ -11,6 +11,7 @@
 //     the mixer plays (the earlier event's fade-out curve).
 #include "../../src/vegas/vegas.h"
 #include "../../src/vegas/vegfxlayouts.h"
+#include "../../src/vegas/vegformat.h"
 #include "../../src/audiofx/audioplugin.h"
 #include "../../src/engine/timefmt.h"
 #include <cmath>
@@ -18,6 +19,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 using namespace reno;
@@ -394,6 +396,65 @@ int main(int argc, char** argv)
             sp.tracks.push_back(st);
             Project sb;
             if (roundTrip(sp, "sequence", sb) && !sb.media.empty()) check(std::fabs(sb.media[0].sequenceFps - 12.0) < 1e-9, "image sequence rate comes back", std::to_string(sb.media[0].sequenceFps));
+        }
+    }
+
+    // ---- the project's resample mode (Project Properties > Video): VEGAS's VideoResampleMode at header 0x64 (0 Smart,
+    // 1 Force, 2 Disable), with the video block's word at +0x2c -1 for Smart and 0 otherwise, as three VEGAS Pro 18 saves of
+    // one project show. Written for a new project, read back, changed after a read, no warning.
+    {
+        auto headerWords = [](const std::string& path, uint32_t& mode, uint32_t& blk2c) {
+            std::ifstream f(path, std::ios::binary);
+            const std::vector<uint8_t> v((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            veg::ChunkTree t;
+            veg::readChunkTree(veg::Bytes(v.data(), v.size()), t);
+            const veg::Chunk* h = t.root.child(veg::G::Header);
+            if (!h) return;
+            const veg::Bytes& b = h->data;
+            mode = b.u32(0x64);
+            size_t at = b.u32(0);
+            for (int k = 0; k < 4; ++k) b.textZ(at, &at);      // the header's four texts, then the video block
+            blk2c = b.u32(at + 0x2c);
+        };
+        const char* modes[] = {"smart", "force", "off"};
+        for (uint32_t k = 0; k < 3; ++k) {
+            Project p = makeProject();
+            p.settings.resample = modes[k];
+            Project back;
+            std::vector<std::string> w;
+            const std::string name = std::string("resample_") + modes[k];
+            if (roundTrip(p, name, back, &w)) {
+                check(back.settings.resample == modes[k], std::string("resample mode ") + modes[k] + " comes back", back.settings.resample);
+                check(!mentions(w, "resample"), std::string("no warning for resample mode ") + modes[k]);
+                uint32_t mode = 99, blk2c = 0;
+                headerWords(g_dir + "/" + name + ".veg", mode, blk2c);
+                check(mode == k, std::string("resample mode ") + modes[k] + " is VEGAS's number at header 0x64", std::to_string(mode));
+                check(blk2c == (k == 0 ? 0xFFFFFFFFu : 0u), std::string("resample mode ") + modes[k] + ": the block's word at +0x2c as VEGAS writes it", std::to_string(blk2c));
+            }
+        }
+        // the numbering by version: VEGAS 18's and 2027's from one save per choice in each; 19 - 22 not known
+        check(veg::vegasVersionOfSettingsFolder("C:\\Users\\u\\AppData\\Local\\VEGAS Pro\\18.0\\") == 18, "VEGAS 18 from its settings folder");
+        check(veg::vegasVersionOfSettingsFolder("C:\\Users\\u\\AppData\\Local\\Vegas Pro\\2027.0\\") == 2027, "VEGAS 2027 from its settings folder");
+        check(veg::vegasVersionOfSettingsFolder("") == 0, "no version without a settings folder");
+        struct RM { int version; uint32_t word; const char* mode; };
+        const RM table[] = {{18, 0, "smart"}, {18, 1, "force"}, {18, 2, "off"},
+                            {2027, 0, "smart"}, {2027, 1, "force"}, {2027, 2, "optical"}, {2027, 3, "off"}, {23, 3, "off"}, {2026, 2, "optical"}};
+        for (const RM& t : table) {
+            check(veg::resampleModeOfHeaderWord(t.word, t.version) == t.mode, strfmt("VEGAS %d: resample word %u is %s", t.version, t.word, t.mode));
+            check(veg::headerWordOfResampleMode(t.mode, t.version) == (int)t.word, strfmt("VEGAS %d: %s is written as %u", t.version, t.mode, t.word));
+        }
+        check(veg::headerWordOfResampleMode("optical", 18) < 0, "VEGAS 18: Optical flow can't be written");
+        check(veg::resampleModeOfHeaderWord(3, 18).empty(), "VEGAS 18: word 3 is not known");
+        check(veg::resampleModeOfHeaderWord(2, 20).empty() && veg::resampleModeOfHeaderWord(3, 20) == "off" && veg::resampleModeOfHeaderWord(1, 20) == "force",
+              "VEGAS 20: 2 not known, 1 and 3 as in both numberings");
+        check(veg::headerWordOfResampleMode("off", 20) < 0 && veg::headerWordOfResampleMode("force", 20) == 1, "VEGAS 20: Disable not written, Force is");
+
+        Project p = makeProject();
+        p.settings.resample = "force";
+        Project back, again;
+        if (roundTrip(p, "resample_again", back)) {
+            back.settings.resample = "off";
+            if (roundTrip(back, "resample_again2", again)) check(again.settings.resample == "off", "resample mode changed after a read");
         }
     }
 
