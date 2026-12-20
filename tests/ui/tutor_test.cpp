@@ -255,6 +255,14 @@ int main(int argc, char** argv)
               "mask: dragging while adding a point pulls out its curve handles");
         check(maskActive(*ev(V)), "mask: the open path does not stop the closed one working");
     }
+    // each point added is a step Ctrl+Z (in the window) takes back, and Ctrl+Y puts back
+    uitest::key(view, Qt::Key_Z, Qt::ControlModifier);
+    uitest::settle(20);
+    check(pathsAt(V, 0).size() == 2 && pathsAt(V, 0)[1].points.size() == 3, "mask: Ctrl+Z takes back the last point added",
+          pathsAt(V, 0).size() == 2 ? num(pathsAt(V, 0)[1].points.size()) : num(pathsAt(V, 0).size()));
+    uitest::key(view, Qt::Key_Y, Qt::ControlModifier);
+    uitest::settle(20);
+    check(pathsAt(V, 0).size() == 2 && pathsAt(V, 0)[1].points.size() == 4, "mask: Ctrl+Y puts it back");
     click(view, at(view, 0.1, 0.1));
     {
         const std::vector<MaskPath> ps = pathsAt(V, 0);
