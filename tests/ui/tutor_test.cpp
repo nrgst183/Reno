@@ -255,10 +255,57 @@ int main(int argc, char** argv)
               "mask: dragging while adding a point pulls out its curve handles");
         check(maskActive(*ev(V)), "mask: the open path does not stop the closed one working");
     }
+    {
+        // a middle-button drag pans the view (with the Anchor tool, on the Mask row), changing nothing
+        const QRectF a0 = view->property("area").toRectF();
+        const size_t steps = AppState::get().undoCount();
+        const QPoint c = a0.center().toPoint();
+        uitest::mousePress(view, c, Qt::MiddleButton);
+        uitest::mouseMove(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::mouseRelease(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::settle(20);
+        const QRectF a1 = view->property("area").toRectF();
+        check(std::fabs(a1.left() - a0.left() - 40) < 1.5 && std::fabs(a1.top() - a0.top() - 25) < 1.5 && AppState::get().undoCount() == steps,
+              "mask: a middle-button drag pans the view (with the Anchor tool, on the Mask row)", num(a1.left() - a0.left()) + ", " + num(a1.top() - a0.top()));
+        check(view->cursor().shape() == Qt::CrossCursor, "mask: after it the pointer is the tool's again (not the hand: a left drag adds points here)",
+              num(view->cursor().shape()));
+        uitest::mousePress(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::mouseMove(view, c, Qt::MiddleButton);
+        uitest::mouseRelease(view, c, Qt::MiddleButton);
+        uitest::settle(20);
+    }
     click(view, at(view, 0.1, 0.1));
     {
         const std::vector<MaskPath> ps = pathsAt(V, 0);
         check(ps.size() == 2 && ps[1].closed && ps[1].points.size() == 4, "mask: clicking the first point again closes the path");
+    }
+    // the Normal tool on the Mask row: the open hand over empty space, where a left drag pans the view; an arrow over a
+    // shape's point (a click there picks the shape)
+    {
+        normalTool->click();
+        uitest::settle(20);
+        const QPoint empty = at(view, -0.05, 0.5), onPoint = at(view, 0.1, 0.1);
+        uitest::mouseMove(view, empty, Qt::NoButton);
+        check(view->cursor().shape() == Qt::OpenHandCursor, "mask: the Normal tool shows the open hand over empty space", num(view->cursor().shape()));
+        uitest::mouseMove(view, onPoint, Qt::NoButton);
+        check(view->cursor().shape() == Qt::ArrowCursor, "mask: ... and an arrow over a shape's point", num(view->cursor().shape()));
+        const QRectF a0 = view->property("area").toRectF();
+        const size_t steps = app.undoCount();
+        const std::vector<MaskPath> before = pathsAt(V, 0);
+        uitest::mousePress(view, empty);
+        uitest::mouseMove(view, empty + QPoint(30, 20));
+        uitest::mouseRelease(view, empty + QPoint(30, 20));
+        uitest::settle(20);
+        const QRectF a1 = view->property("area").toRectF();
+        check(std::fabs(a1.left() - a0.left() - 30) < 1.5 && std::fabs(a1.top() - a0.top() - 20) < 1.5 && app.undoCount() == steps &&
+                  pathsAt(V, 0).size() == before.size(),
+              "mask: a left drag on empty space pans the view (changing nothing)", num(a1.left() - a0.left()) + ", " + num(a1.top() - a0.top()));
+        uitest::mousePress(view, empty + QPoint(30, 20));
+        uitest::mouseMove(view, empty);
+        uitest::mouseRelease(view, empty);
+        uitest::settle(20);
+        anchorTool->click();
+        uitest::settle(20);
     }
     // the Anchor Deletion tool takes a point out
     delTool->click();
