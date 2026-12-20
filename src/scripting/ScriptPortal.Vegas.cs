@@ -670,6 +670,10 @@ namespace ScriptPortal.Vegas
             AppActivated, AppDeactivate, ProjectSaving, ProjectSaved, TrackCountChanged, TrackStateChanged, TrackEventCountChanged,
             TrackEventStateChanged, TrackEventTimeChanged, MarkersChanged, MediaPoolChanged, RulerFormatChanged, PlaybackStarted, PlaybackStopped,
             ProjectPropsChanged, TrackEventDataChanged, PreviewStopped;
+        // these four have their own handler types in VEGAS (a compiled script or extension subscribes with exactly those)
+        public event ProjectOpeningEventHandler ProjectOpening;
+        public event MissingMediaEventHandler MissingMedia;
+        public event RenderStatusEventHandler RenderProgress, RenderFinished;
 
         public static string LRZ(string rezName) { return rezName; }
         public string GetApplicationDataPath(Environment.SpecialFolder baseFolder) { return Path.Combine(Environment.GetFolderPath(baseFolder), "Reno"); }
