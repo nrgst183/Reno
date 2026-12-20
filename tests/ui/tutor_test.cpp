@@ -260,6 +260,20 @@ int main(int argc, char** argv)
         const std::vector<MaskPath> ps = pathsAt(V, 0);
         check(ps.size() == 2 && ps[1].closed && ps[1].points.size() == 4, "mask: clicking the first point again closes the path");
     }
+    // with the cursor away from the mask's keyframe, adding a point adds a mask keyframe there (as the box does)
+    {
+        app.setCursor(1.0);
+        uitest::settle(20);
+        click(view, at(view, 0.8, 0.8));
+        const Event* e = ev(V);
+        check(e && e->mask.size() == 2 && std::fabs(e->mask[0].time) < 1e-9 && std::fabs(e->mask[1].time - 1.0) < 1e-6 && e->mask[0].paths.size() == 2 &&
+                  e->mask[1].paths.size() == 3,
+              "mask: a point added away from the keyframe adds a mask keyframe at the cursor", e ? num(e->mask.size()) : "");
+        app.undo();
+        app.setCursor(0.0);
+        uitest::settle(20);
+        check(ev(V)->mask.size() == 1, "mask: (undone)");
+    }
     // the Anchor Deletion tool takes a point out
     delTool->click();
     uitest::settle(20);

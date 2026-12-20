@@ -170,9 +170,8 @@ int keyIndexAt(const std::vector<Box>& keys, double t, double tol)
     return -1;
 }
 
-// The key a change at time t goes to. With no keys or one, the settings are for the whole stretch (the single key is
-// changed wherever the cursor is); with several, the key at the cursor (made if needed with the values it has there), as
-// in VEGAS.
+// The key a change at time t goes to: the key at the cursor, made if needed with the values the box has there, as in
+// VEGAS (a change away from the keyframes adds one). With no keys there is first one at 'firstTime' with the defaults.
 Box& keyForEdit(std::vector<Box>& keys, double t, double tol, double firstTime, const Box& def = Box())
 {
     if (keys.empty()) {
@@ -180,7 +179,6 @@ Box& keyForEdit(std::vector<Box>& keys, double t, double tol, double firstTime, 
         b.time = firstTime;
         keys.push_back(b);
     }
-    if (keys.size() == 1) return keys[0];
     const int at = keyIndexAt(keys, t, tol);
     if (at >= 0) return keys[(size_t)at];
     Box b = boxAt(keys, t);
@@ -2064,7 +2062,22 @@ protected:
 
     double fps() const { return app_.project().settings.fps(); }
     double tol() const { return 0.5 / std::max(1.0, fps()); }
-    std::vector<Box> keys() const { std::vector<Box> k = readKeys(app_.project()); sortKeys(k); return k; }
+    // The keys as the window shows and edits them (sorted): as in VEGAS there is always one at the start, until another
+    // is made the event (track) has it with the default values, without it being stored.
+    std::vector<Box> keysIn(const Project& p) const
+    {
+        std::vector<Box> k = readKeys(p);
+        sortKeys(k);
+        if (k.empty() && alwaysKeyed()) {
+            Box b = defaultBox(firstKeyTime());
+            b.time = firstKeyTime();
+            k.push_back(b);
+        }
+        return k;
+    }
+    std::vector<Box> keys() const { return keysIn(app_.project()); }
+    // False for rows whose keys are an effect that is off without them (2D Shadow, 2D Glow).
+    virtual bool alwaysKeyed() const { return true; }
     Box boxNow() const
     {
         const std::vector<Box> k = keys();
@@ -2619,8 +2632,7 @@ protected:
             const std::vector<double> sel = sel_;
             const double from = pressTime_;
             app_.dragUpdate([this, k, t, mode, sel, from](Project& p) {
-                std::vector<Box> ks = readKeys(p);
-                sortKeys(ks);
+                std::vector<Box> ks = keysIn(p);
                 if (k >= (int)ks.size()) return;
                 if (mode == KeyStrip::SpaceKeys && ks.size() >= 2) {
                     respace(ks, k, t);
@@ -2977,8 +2989,7 @@ protected:
     void editKeys(const std::string& what, const std::function<void(std::vector<Box>&)>& fn)
     {
         app_.edit(what, [this, fn](Project& p) {
-            std::vector<Box> ks = readKeys(p);
-            sortKeys(ks);
+            std::vector<Box> ks = keysIn(p);
             fn(ks);
             sortKeys(ks);
             writeKeys(p, ks);
@@ -3033,8 +3044,9 @@ protected:
 
     void deleteKeyAtNow()
     {
-        const int k = keyIndexAt(keys(), now_, tol());
-        if (k < 0) return;
+        const std::vector<Box> ks = keys();
+        const int k = keyIndexAt(ks, now_, tol());
+        if (k < 0 || (alwaysKeyed() && ks.size() <= 1)) return;     // the only keyframe stays (VEGAS)
         editKeys("Delete Keyframe", [k](std::vector<Box>& ks) { if (k < (int)ks.size()) ks.erase(ks.begin() + k); });
     }
 
@@ -3121,6 +3133,8 @@ protected:
             deleteKeyAtNow();
             return;
         }
+        if (alwaysKeyed() && times.size() >= ks.size()) times.erase(times.begin());     // one keyframe stays, the first
+        if (times.empty()) return;
         const double tl = tol();
         editKeys(times.size() > 1 ? "Delete Keyframes" : "Delete Keyframe", [times, tl](std::vector<Box>& v) {
             v.erase(std::remove_if(v.begin(), v.end(), [&](const Box& b) {
@@ -3350,7 +3364,7 @@ protected:
         if (k >= 0) pickData(curveBox_, QString::number(ks[(size_t)k].curve));
         smoothBox_->setEnabled(smoothable());
         smoothBox_->showValue(b.smooth);
-        delKey_->setEnabled(k >= 0);
+        delKey_->setEnabled(k >= 0 && (!alwaysKeyed() || ks.size() > 1));
         // selected keyframes that are gone are forgotten, not while a drag is moving them about
         if (!dragging_) sel_.erase(std::remove_if(sel_.begin(), sel_.end(), [&](double t) { return keyIndexAt(ks, t, tol()) < 0; }), sel_.end());
         bool before = false, after = false;
@@ -3363,7 +3377,7 @@ protected:
         nextKey_->setEnabled(after);
         lastKey_->setEnabled(after);
         timeLabel_->setText(qs(timecode(startOnTimeline() + now_, fps())));
-        hint_->setText(ks.size() <= 1 ? "One keyframe: the settings apply throughout. Add another keyframe to animate."
+        hint_->setText(ks.size() <= 1 ? "One keyframe: the settings apply throughout. A change with the cursor elsewhere adds a keyframe there."
                                       : QString("%1 keyframes: changes go to the keyframe at the cursor (added if needed).").arg(ks.size()));
         refreshExtra();
         if (presetBox_ && presetsFor_ != clipKind()) fillPresets();
@@ -3796,8 +3810,9 @@ private:
     }
     static MaskKey& maskKeyForEdit(Event& e, double t, double tl)
     {
+        // as Pan/Crop's box: a change away from the keyframes adds one at the cursor (the first, at the start, is made
+        // first if there is none)
         if (e.mask.empty()) e.mask.push_back(MaskKey());
-        if (e.mask.size() == 1) return e.mask[0];
         std::stable_sort(e.mask.begin(), e.mask.end(), [](const MaskKey& a, const MaskKey& b) { return a.time < b.time; });
         for (MaskKey& k : e.mask)
             if (std::fabs(k.time - t) <= tl) return k;
@@ -4759,6 +4774,7 @@ private:
         return boxAt(v, time);
     }
     const std::vector<GlowKey>* glowKeys(const Track& t) const { return row_ == ShadowRow ? &t.shadow2d : &t.glow2d; }
+    bool alwaysKeyed() const override { return row_ == PositionRow; }
 
     std::vector<Box> readKeys(const Project& p) const override
     {
