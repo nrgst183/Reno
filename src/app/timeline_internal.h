@@ -525,6 +525,10 @@ struct TimelineWidget::Impl {
         size_t grabbed = 0;
         std::vector<int> kindTracks;
         std::vector<double> snaps;
+        // Moving events: the events that stay, which the moved ones can be laid over (overlapSnap). 'follows': it moves
+        // too while auto ripple does.
+        struct Still { uint64_t event; int track; double start, end; bool follows; };
+        std::vector<Still> stills;
         double anchor = 0;
         double oldLoopA = 0, oldLoopB = 0;
         double startValue = 0;
@@ -1733,6 +1737,11 @@ struct TimelineWidget::Impl {
         if (!app.prefs.autoOverlapMedia || !app.autoCrossfades()) return 0.0;
         return std::max(0.0, std::min(app.prefs.cutToOverlap, len * 0.5));
     }
+
+    // Moving an event over another on its track: with Automatic Crossfades on, the overlap snaps to Preferences >
+    // Editing's "Cut-to-overlap conversion" length (as in VEGAS). 'm' moved by 'delta' seconds onto track 'track':
+    // looks for an edge nearer its snap point than 'best' and puts the difference there and the snap point in 'line'.
+    void overlapSnap(const Mover& m, int track, double delta, bool ripple, double reach, double& best, double& line) const;
 
     void overlapAdded(const std::vector<std::vector<uint64_t>>& each);
     std::vector<uint64_t> dropMediaIds(const DropState& dr, const std::vector<QUrl>& urls);

@@ -380,6 +380,38 @@ int main(int argc, char** argv)
               num(ev(ids.e2)->start));
         st().undo();
 
+        // laid over another event, the overlap snaps to the "Cut-to-overlap conversion" length (issue #26); e2 is 7..10
+        {
+            const double was = st().prefs.cutToOverlap, pps = (w.xAt(10.0) - w.xAt(0.0)) / 10.0;
+            const bool autoWas = st().autoCrossfades();
+            st().prefs.cutToOverlap = 0.5;
+            st().setAutoCrossfades(true);
+            auto drag = [&](double start, int offPx, int dy, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+                st().selectOnly(ids.e2);
+                const QPoint a = at(w, ids.v1, 8.5, 60);
+                uitest::mouseDrag(&w, a, a + QPoint((int)std::lround((start - 7.0) * pps) + offPx, dy), 8, mods);
+                const double got = ev(ids.e2)->start;
+                st().undo();
+                return got;
+            };
+            const double left = p.quantize(4.5), right = p.quantize(10.5) - 3.0;
+            double got = drag(4.5, 3, 0);
+            check(near(got, left, fr * 0.51), "laid over the end of the event before, it snaps to the cut-to-overlap length", num(got));
+            got = drag(7.5, 3, rowH);     // onto V2, over the start of e5 (10..14)
+            check(near(got, right, fr * 0.51), "over the start of the event after, on the track it is dragged to, too", num(got));
+            got = drag(7.5, 3, 0);
+            check(!near(got, right, fr * 0.51), "an event on another track gives no overlap to snap to", num(got));
+            got = drag(5.0, 3, 0);
+            check(near(got, 5.0), "end to end still snaps", num(got));
+            got = drag(4.5, 3, 0, Qt::ShiftModifier);
+            check(!near(got, left, fr * 0.51), "Shift turns the overlap's snapping off", num(got));
+            st().setAutoCrossfades(false);
+            got = drag(4.5, 3, 0);
+            check(!near(got, left, fr * 0.51), "without Automatic Crossfades the overlap does not snap", num(got));
+            st().setAutoCrossfades(autoWas);
+            st().prefs.cutToOverlap = was;
+        }
+
         // Escape in the middle of a drag
         const double before = ev(ids.e2)->start;
         uitest::mousePress(&w, at(w, ids.v1, 8.5, 60));

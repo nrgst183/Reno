@@ -1463,6 +1463,10 @@ bool TimelineWidget::Impl::beginMove()
                 drag.movers.push_back(m);
                 ids.insert(e.id);
             }
+    drag.stills.clear();
+    for (size_t k = 0; k < pr.tracks.size(); ++k)
+        for (const Event& e : pr.tracks[k].events)
+            if (drag.copy || !ids.count(e.id)) drag.stills.push_back(DragState::Still{e.id, (int)k, e.start, e.end(), false});
     drag.snaps = snapTargets(ids, true);
     if (drag.copy) {
         // Ctrl+drag leaves the originals where they are, so the copies snap to them as to any other event
@@ -1516,10 +1520,33 @@ bool TimelineWidget::Impl::beginMove()
             from = std::min(from, m.start + 1e-6);
         }
         drag.followers = followersOf(pr, tracks, from, ids, opt.ripple);
+        std::set<uint64_t> follow;
+        for (const auto& f : drag.followers.events) follow.insert(f.first);
+        for (DragState::Still& s : drag.stills) s.follows = follow.count(s.event) != 0;
     }
     app.beginDrag();
     drag.started = true;
     return true;
+}
+
+void TimelineWidget::Impl::overlapSnap(const Mover& m, int track, double delta, bool ripple, double reach, double& best, double& line) const
+{
+    const double overlap = std::max(frame(), app.prefs.cutToOverlap);
+    const double start = m.start + delta, end = m.end() + delta;
+    auto consider = [&](double edge, double target) {
+        const double d = target - edge;
+        if (std::fabs(d) <= reach && std::fabs(d) < std::fabs(best)) {
+            best = d;
+            line = target;
+        }
+    };
+    for (const DragState::Still& s : drag.stills) {
+        if (s.track != track || (ripple && s.follows)) continue;
+        // (an event no longer than the overlap would be covered, not cross-faded)
+        if (overlap >= s.end - s.start - 1e-9 || overlap >= m.end() - m.start - 1e-9) continue;
+        consider(start, s.end - overlap);       // laid over the end of the event before it
+        consider(end, s.start + overlap);       // laid over the start of the event after it
+    }
 }
 
 int TimelineWidget::Impl::voidTop() const
@@ -1535,30 +1562,6 @@ void TimelineWidget::Impl::updateMove(const QPointF& pos, Qt::KeyboardModifiers 
     const std::vector<Mover> movers = drag.movers;
     const std::vector<int> kindTracks = drag.kindTracks;
     const Mover& g = movers[drag.grabbed];
-    double delta = timeAtF(pos.x()) - drag.pressTime;
-    double line = -1;
-    if (snapOn(mods)) {
-        double best = 1e300;
-        const double reach = snapReach();
-        for (const Mover& m : movers)
-            for (double edge : {m.start + moverSnapOffset(m) + delta, m.end() + delta}) {
-                double t = 0;
-                if (nearest(drag.snaps, edge, &t, reach) && std::fabs(t - edge) < std::fabs(best)) {
-                    best = t - edge;
-                    line = t;
-                }
-            }
-        if (line >= 0) delta += best;
-    }
-    delta = quantized(g.start + delta) - g.start;
-    double first = 1e300;
-    for (const Mover& m : movers) first = std::min(first, m.start);
-    if (first + delta < 0) delta = -first;
-    bool onLine = false;
-    for (const Mover& m : movers)
-        if (std::fabs(m.start + delta - line) < frame() * 0.6 || std::fabs(m.end() + delta - line) < frame() * 0.6) onLine = true;
-    snapLine = (line >= 0 && onLine) ? line : -1;
-
     int shift = 0;
     if (g.ordinal >= 0 && (size_t)g.track < rows.size() && !kindTracks.empty()) {
         const Row& gr = rows[(size_t)g.track];
@@ -1584,6 +1587,36 @@ void TimelineWidget::Impl::updateMove(const QPointF& pos, Qt::KeyboardModifiers 
                         pos.x() >= headerW && pos.x() < lanesRight();
     if (toVoid) shift = (int)kindTracks.size() - g.ordinal;
     drag.toVoid = toVoid;
+    double delta = timeAtF(pos.x()) - drag.pressTime;
+    double line = -1;
+    if (snapOn(mods)) {
+        double best = 1e300;
+        const double reach = snapReach();
+        for (const Mover& m : movers)
+            for (double edge : {m.start + moverSnapOffset(m) + delta, m.end() + delta}) {
+                double t = 0;
+                if (nearest(drag.snaps, edge, &t, reach) && std::fabs(t - edge) < std::fabs(best)) {
+                    best = t - edge;
+                    line = t;
+                }
+            }
+        if (app.autoCrossfades())
+            for (const Mover& m : movers) {
+                if (m.ordinal >= 0 && toVoid) continue;
+                const int track = m.ordinal >= 0 ? kindTracks[(size_t)(m.ordinal + shift)] : m.track;
+                overlapSnap(m, track, delta, drag.ripple && shift == 0, reach, best, line);
+            }
+        if (line >= 0) delta += best;
+    }
+    delta = quantized(g.start + delta) - g.start;
+    double first = 1e300;
+    for (const Mover& m : movers) first = std::min(first, m.start);
+    if (first + delta < 0) delta = -first;
+    bool onLine = false;
+    for (const Mover& m : movers)
+        if (std::fabs(m.start + delta - line) < frame() * 0.6 || std::fabs(m.end() + delta - line) < frame() * 0.6) onLine = true;
+    snapLine = (line >= 0 && onLine) ? line : -1;
+
     const bool hadGhosts = !drag.voidGhosts.empty();
     std::vector<Ghost> ghosts;
     const bool ripple = drag.ripple && shift == 0, quantize = opt.quantize;
