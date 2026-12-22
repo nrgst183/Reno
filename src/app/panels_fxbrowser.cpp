@@ -205,7 +205,6 @@ class PresetList : public QListWidget {
 public:
     PresetList(const char* format, QWidget* parent) : QListWidget(parent), format_(format)
     {
-        setDragEnabled(true);
         setDragDropMode(QAbstractItemView::DragOnly);
         setDefaultDropAction(Qt::CopyAction);
         setViewMode(QListView::IconMode);
@@ -213,6 +212,7 @@ public:
         setGridSize(QSize(132, 100));
         setResizeMode(QListView::Adjust);
         setMovement(QListView::Static);
+        setDragEnabled(true);          // after setMovement: Static turns dragging off
         setWordWrap(true);
         setUniformItemSizes(true);
         setMouseTracking(true);

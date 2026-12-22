@@ -57,6 +57,10 @@ Things to know for each system:
 - **Windows 7:** Qt's DLLs are swapped for patched ones that run there
   ([qt6windows7](https://github.com/crystalidea/qt6windows7)). FFmpeg needs the Universal C Runtime (Windows Update
   KB2999226), and GPU effects need a graphics driver with Vulkan for Windows 7.
+- **Linux:** FFmpeg comes with Reno, Qt does not: install Qt 6.8 or later first. Arch:
+  `sudo pacman -S qt6-base qt6-multimedia`. On a Wayland desktop Reno runs through XWayland, or natively with
+  `qt6-wayland` installed. GPU effects need the Vulkan loader
+  (`vulkan-icd-loader`); without it effects run on the CPU.
 - **FreeBSD:** install Qt and FFmpeg from packages first:
   `pkg install qt6-base qt6-multimedia ffmpeg vulkan-loader`.
 

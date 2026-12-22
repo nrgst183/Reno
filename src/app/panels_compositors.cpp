@@ -129,7 +129,6 @@ class PresetThumbs : public QListWidget {
 public:
     explicit PresetThumbs(QWidget* parent) : QListWidget(parent)
     {
-        setDragEnabled(true);
         setDragDropMode(QAbstractItemView::DragOnly);
         setDefaultDropAction(Qt::CopyAction);
         setViewMode(QListView::IconMode);
@@ -137,6 +136,7 @@ public:
         setGridSize(QSize(kPresetThumb.width() + 16, kPresetThumb.height() + 48));
         setResizeMode(QListView::Adjust);
         setMovement(QListView::Static);
+        setDragEnabled(true);          // after setMovement: Static turns dragging off
         setWordWrap(true);
         setUniformItemSizes(true);
         setSelectionMode(QAbstractItemView::SingleSelection);

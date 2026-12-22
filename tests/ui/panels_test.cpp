@@ -25,6 +25,7 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressBar>
@@ -280,6 +281,12 @@ void testBrowsers()
         b.show();
         uitest::settle(100);
         QTreeWidget* t = tree(&b, "fxTree");
+        // the plug-ins and the preset pictures can both be dragged (setMovement(Static) had turned it off for the pictures)
+        check(t && t->dragEnabled(), std::string(kv.second.first) + ": the plug-ins can be dragged");
+        if (kind != FxBrowser::AudioFx) {
+            auto* thumbs = kid<QListWidget>(&b, "fxPresetThumbs");
+            check(thumbs && thumbs->dragEnabled(), std::string(kv.second.first) + ": the preset pictures can be dragged");
+        }
         const size_t expect = kind == FxBrowser::VideoFx ? nf : kind == FxBrowser::Generators ? ng : kind == FxBrowser::Transitions ? nt : audio.size();
         const std::string n = kv.second.first;
         check(t && leaves(t).size() == expect, n + ": lists the right entries", std::to_string(t ? leaves(t).size() : 0) + " of " + std::to_string(expect));
