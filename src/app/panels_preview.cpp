@@ -2281,7 +2281,6 @@ QWidget* PreviewWidget::Impl::buildInfoBar()
     });
     QObject::connect(stopBtn, &QAbstractButton::clicked, [impl] { stopPlayback(impl->pb); });
     QObject::connect(moreBtn, &QAbstractButton::clicked, [impl, moreBtn] { impl->showMenu(moreBtn); });
-    QObject::connect(toStart, &QAbstractButton::clicked, [impl] { impl->pb->jumpTo(0); });
     QObject::connect(loop, &QAbstractButton::clicked, [](bool on) {
         AppState::get().loopOn = on;
         AppState::get().notify(kCursor);
@@ -2292,6 +2291,12 @@ QWidget* PreviewWidget::Impl::buildInfoBar()
             if (QAction* a = w->findChild<QAction*>(name)) a->trigger();
     };
     QObject::connect(record, &QAbstractButton::clicked, q, [command] { command("record"); });
+    // (Go to Start also scrolls the timeline to the cursor; jumped to directly if the command can't be found)
+    QObject::connect(toStart, &QAbstractButton::clicked, q, [q, impl] {
+        QWidget* w = q->window();
+        if (QAction* a = w ? w->findChild<QAction*>("goStart") : nullptr) a->trigger();
+        else impl->pb->jumpTo(0);
+    });
     QObject::connect(playStart, &QAbstractButton::clicked, q, [command] { command("playFromStart"); });
     QObject::connect(toEnd, &QAbstractButton::clicked, q, [command] { command("goEnd"); });
     QObject::connect(prevFrame, &QAbstractButton::clicked, q, [command] { command("prevFrame"); });
