@@ -85,6 +85,59 @@ int main(int argc, char** argv)
         p.tracks.push_back(t);
         roundTrip(p, scratch, "made here");
     }
+    {
+        // A project never saved, whose media ids are not 1, 2, 3 ... (made among tracks and events as it went), is saved,
+        // a file added, and saved again to the same file (the project kept, as the editor keeps it): every item is in the
+        // second file and every event finds its media. (The ids the file was read back with after the first save were
+        // taken for the project's own, and the second save left out the media they did not name.)
+        Project p;
+        Track t;
+        t.id = p.newId();
+        t.type = TrackType::Audio;
+        auto add = [&](const std::string& path) {
+            MediaItem m;
+            p.newId();   // (ids that skip, as an editing session makes them)
+            m.id = p.newId();
+            m.path = path;
+            m.name = fs::path(path).filename().string();
+            m.info.path = m.path;
+            m.info.hasAudio = true;
+            m.info.duration = 10;
+            m.info.sampleRate = 48000;
+            m.info.channels = 1;
+            p.media.push_back(m);
+            return m.id;
+        };
+        for (const char* f : {"C:\\rec\\Recording 1.wav", "C:\\rec\\Recording 2.wav"}) add(f);
+        Event e;
+        e.id = p.newId();
+        e.mediaId = p.media.back().id;
+        e.start = 1;
+        e.length = 5;
+        t.events.push_back(e);
+        p.tracks.push_back(t);
+        const std::string a = scratch + "/mo_resave.veg";
+        check(saveVegasProject(p, a).ok, "resaved project: first save");
+        Event e2;
+        e2.id = p.newId();
+        e2.mediaId = add("C:\\proj\\Recorded\\take.wav");
+        e2.start = 7;
+        e2.length = 5;
+        p.tracks[0].events.push_back(e2);
+        check(saveVegasProject(p, a).ok, "resaved project: second save");
+        Project q;
+        std::string err;
+        std::vector<std::string> notes;
+        check(loadProjectFileWithNotes(a, q, &err, &notes), "resaved project: read back", err);
+        check(q.media.size() == 3, "resaved project: all three media are in the file", sig(q));
+        std::string unread;     // (the files are not here, so they are offline; an event without its media record is the fault)
+        for (const auto& n : notes)
+            if (n.find("could not read") != std::string::npos) unread = n;
+        check(unread.empty(), "resaved project: no event is missing its media", unread);
+        size_t events = 0;
+        for (const auto& tr : q.tracks) events += tr.events.size();
+        check(events == 2, "resaved project: both events are read back", std::to_string(events));
+    }
     int n = 0;
     if (!folder.empty() && fs::exists(folder)) {
         std::vector<std::string> files;
