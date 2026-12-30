@@ -461,19 +461,20 @@ void runPluginScan(QWidget* parent, bool full)
 namespace {
 
 // VEGAS's About box, with Reno's facts: General, Computer, Components, Multimedia Devices and Copyrights and Patents,
-// one page at a time under the tabs. It is laid out at VEGAS's own pixel positions: its box is 532 x 384 with its
-// frame, and the positions are the capture's less the frame's 1 and 31.
+// one page at a time under the tabs. Laid out as VEGAS's (the logo tile at the left of General, the licence lines under
+// the product, a rule, the notice; a caption over a box of text on the other pages), but with layouts rather than
+// VEGAS's pixel positions, so text of any size fits (wrapped where it is long) and the box follows the window when it
+// is resized.
 class AboutDialog : public QDialog {
 public:
     explicit AboutDialog(QWidget* parent) : QDialog(parent)
     {
         setObjectName("aboutDialog");
         setWindowTitle("About Reno");
-        QFont f = font();
-        f.setPixelSize(12);
-        setFont(f);
-        setFixedSize(532 - 2, 384 - 31 - 1);
-        QTabBar* tabs = addTabsAndPages();
+        QVBoxLayout* outer = new QVBoxLayout(this);
+        outer->setContentsMargins(7, 7, 7, 7);
+        outer->setSpacing(0);
+        QTabBar* tabs = addTabsAndPages(outer);
         addGeneralPage();
         addComputerPage();
         addComponentsPage();
@@ -481,21 +482,24 @@ public:
         addCopyrightsPage();
         QObject::connect(tabs, &QTabBar::currentChanged, this, [this](int i) { showPage(i); });
         showPage(0);
+        QHBoxLayout* buttons = new QHBoxLayout();
+        buttons->setContentsMargins(0, 6, 0, 0);
+        buttons->addStretch(1);
         QPushButton* ok = new QPushButton("OK", this);
-        place(ok, 450, 353, 75, 23);
+        ok->setMinimumWidth(75);
         ok->setDefault(true);
         QObject::connect(ok, &QPushButton::clicked, this, &QDialog::accept);
+        buttons->addWidget(ok);
+        outer->addLayout(buttons);
+        // VEGAS's box is 530 x 352 inside its frame: that, or what the text needs if more
+        resize(sizeHint().expandedTo(QSize(530, 352)));
     }
 
 private:
-    static QWidget* place(QWidget* w, int x, int y, int cw, int ch)
-    {
-        w->setGeometry(x - 1, y - 31, cw, ch);
-        return w;
-    }
+    void showPage(int i) { stack_->setCurrentIndex(i); }
 
-    // The tabs: a tab bar over a bordered pane, one page of controls at a time (a page is 510 x 283 at 11,60).
-    QTabBar* addTabsAndPages()
+    // The tabs over a bordered pane holding one page at a time.
+    QTabBar* addTabsAndPages(QVBoxLayout* outer)
     {
         QTabBar* tabs = new QTabBar(this);
         tabs->setObjectName("aboutTabs");
@@ -503,69 +507,49 @@ private:
         tabs->setExpanding(false);
         tabs->setUsesScrollButtons(false);
         for (const char* t : {"General", "Computer", "Components", "Multimedia Devices", "Copyrights and Patents"}) tabs->addTab(t);
-        place(tabs, 7, 38, 518, 22);
+        outer->addWidget(tabs, 0, Qt::AlignLeft);
         QFrame* pane = new QFrame(this);
         pane->setObjectName("aboutPane");
         pane->setStyleSheet(lightDialogsOn() ? QString("QFrame#aboutPane { background: #ffffff; border: 1px solid #d9d9d9; }")
                                              : QString("QFrame#aboutPane { background: %1; border: 1px solid #5a5a5a; }")
                                                    .arg(QApplication::palette().color(QPalette::Window).name()));
-        place(pane, 7, 59, 518, 288);
+        QVBoxLayout* pl = new QVBoxLayout(pane);
+        pl->setContentsMargins(1, 1, 1, 1);
+        stack_ = new QStackedWidget(pane);
+        // (the pane's border is for the pane only, not every widget inside it)
+        stack_->setStyleSheet("QStackedWidget { border: none; }");
+        pl->addWidget(stack_);
+        outer->addWidget(pane, 1);
         for (int i = 0; i < 5; ++i) {
-            QWidget* pg = new QWidget(this);
-            place(pg, 11, 60, 510, 283);
+            QWidget* pg = new QWidget(stack_);
+            stack_->addWidget(pg);
             pages_.push_back(pg);
         }
         return tabs;
     }
 
-    void showPage(int i)
-    {
-        for (size_t k = 0; k < pages_.size(); ++k) pages_[k]->setVisible((int)k == i);
-    }
-
-    // Puts 'w' on a page at a position in the box's coordinates.
-    QWidget* on(int page, QWidget* w, int x, int y, int cw, int ch)
-    {
-        w->setParent(pages_[(size_t)page]);
-        w->setGeometry(x - 11, y - 60, cw, ch);
-        return w;
-    }
-
-    QLabel* label(int page, const QString& text, int x, int y, int cw, int ch)
+    QLabel* label(int page, const QString& text, bool wrap = false)
     {
         QLabel* l = new QLabel(text, pages_[(size_t)page]);
-        on(page, l, x, y, cw, ch);
+        l->setWordWrap(wrap);
+        l->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        l->setTextInteractionFlags(Qt::TextSelectableByMouse);
         return l;
-    }
-
-    // Text that can be selected and copied but sits on the page like a label.
-    QLineEdit* flat(int page, const QString& text, int x, int y, int cw, int ch)
-    {
-        QLineEdit* e = new QLineEdit(text, pages_[(size_t)page]);
-        e->setReadOnly(true);
-        e->setFrame(false);
-        on(page, e, x, y, cw, ch);
-        if (lightDialogsOn()) {
-            QPalette pl = e->palette();
-            pl.setColor(QPalette::Base, Qt::white);
-            e->setPalette(pl);
-            e->setStyleSheet("QLineEdit { background: #ffffff; color: #000000; border: none; selection-background-color: #0078d7; }");
-        } else {
-            // the pane's own colour, so the text sits on the page like a label
-            e->setStyleSheet(QString("QLineEdit { background: %1; color: %2; border: none; selection-background-color: #1284d6; }")
-                                 .arg(QApplication::palette().color(QPalette::Window).name(), QApplication::palette().color(QPalette::WindowText).name()));
-        }
-        return e;
     }
 
     // A page that is a caption over a box of text.
     QPlainTextEdit* box(int page, const QString& caption, const QString& text)
     {
-        QLabel* l = label(page, caption, 19, 68, 413, 13);
+        QVBoxLayout* v = new QVBoxLayout(pages_[(size_t)page]);
+        v->setContentsMargins(8, 8, 8, 8);
+        v->setSpacing(4);
+        QLabel* l = label(page, caption);
+        l->setTextInteractionFlags(Qt::NoTextInteraction);
         QPlainTextEdit* e = new QPlainTextEdit(text, pages_[(size_t)page]);
         e->setReadOnly(true);
-        on(page, e, 19, 83, 495, 237);
         l->setBuddy(e);
+        v->addWidget(l);
+        v->addWidget(e, 1);
         return e;
     }
 
@@ -587,34 +571,52 @@ private:
     // General: the logo tile, the product, its licence.
     void addGeneralPage()
     {
-        QLabel* logo = new QLabel(pages_[0]);
+        QWidget* pg = pages_[0];
+        QHBoxLayout* h = new QHBoxLayout(pg);
+        h->setContentsMargins(8, 12, 12, 8);
+        h->setSpacing(14);
+        QLabel* logo = new QLabel(pg);
         logo->setObjectName("aboutLogo");
-        on(0, logo, 19, 73, 77, 77);
         logo->setPixmap(logoTile());
-        QLabel* name = label(0, "Reno", 110, 70, 321, 13);
+        logo->setFixedSize(77, 77);
+        h->addWidget(logo, 0, Qt::AlignTop);
+        QVBoxLayout* v = new QVBoxLayout();
+        v->setSpacing(1);
+        h->addLayout(v, 1);
+        QLabel* name = label(0, "Reno");
         QFont bf = name->font();
         bf.setBold(true);
         name->setFont(bf);
-        label(0, QString("Version %1").arg(renoVersion()), 110, 84, 321, 13);
-        label(0, "Opens VEGAS Pro projects and hosts the same plug-ins.", 110, 99, 321, 13);
-        label(0, "Free software; see Copyrights and Patents.", 110, 114, 321, 13);
-        label(0, "", 110, 128, 327, 13);
-        label(0, "This product is licensed to:", 110, 148, 321, 13);
-        flat(0, "Everyone: no license is needed", 125, 162, 306, 13);
-        flat(0, "", 125, 177, 306, 13);
-        label(0, "Serial Number:", 128, 192, 98, 13);
-        flat(0, "Not required", 242, 192, 300, 13);
-        label(0, "Machine ID:", 128, 206, 98, 13);
-        flat(0, QSysInfo::machineHostName(), 242, 206, 189, 13);
-        QFrame* rule = new QFrame(pages_[0]);
+        v->addWidget(name);
+        v->addWidget(label(0, QString("Version %1").arg(renoVersion())));
+        v->addWidget(label(0, "Opens VEGAS Pro projects and hosts the same plug-ins.", true));
+        v->addWidget(label(0, "Free software; see Copyrights and Patents.", true));
+        v->addSpacing(14);
+        v->addWidget(label(0, "This product is licensed to:"));
+        QLabel* who = label(0, "Everyone: no license is needed", true);
+        who->setContentsMargins(15, 0, 0, 0);
+        v->addWidget(who);
+        v->addSpacing(12);
+        QGridLayout* g = new QGridLayout();
+        g->setContentsMargins(18, 0, 0, 0);
+        g->setHorizontalSpacing(16);
+        g->setVerticalSpacing(1);
+        g->addWidget(label(0, "Serial Number:"), 0, 0);
+        g->addWidget(label(0, "Not required"), 0, 1);
+        g->addWidget(label(0, "Machine ID:"), 1, 0);
+        g->addWidget(label(0, QSysInfo::machineHostName()), 1, 1);
+        g->setColumnStretch(1, 1);
+        v->addLayout(g);
+        v->addSpacing(10);
+        QFrame* rule = new QFrame(pg);
         rule->setFrameShape(QFrame::HLine);
         rule->setFrameShadow(QFrame::Sunken);
-        on(0, rule, 110, 229, 321, 2);
-        QLabel* notice = label(0, "Notice: Reno reads and writes VEGAS Pro project files (.veg) and hosts OpenFX and VST plug-ins, but it is not made by, "
-                                  "or connected with, the makers of VEGAS Pro. VEGAS and the names of the plug-ins belong to their owners.",
-                               110, 237, 321, 73);
-        notice->setWordWrap(true);
-        notice->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        v->addWidget(rule);
+        v->addSpacing(6);
+        v->addWidget(label(0, "Notice: Reno reads and writes VEGAS Pro project files (.veg) and hosts OpenFX and VST plug-ins, but it is not made by, "
+                              "or connected with, the makers of VEGAS Pro. VEGAS and the names of the plug-ins belong to their owners.",
+                           true));
+        v->addStretch(1);
     }
 
     // Computer: the operating system, the processor and the displays.
@@ -648,19 +650,22 @@ private:
     // Copyrights and Patents: the licences of the libraries and headers Reno uses.
     void addCopyrightsPage()
     {
-        label(4, "The following copyrights apply:", 19, 68, 377, 13);
+        QVBoxLayout* v = new QVBoxLayout(pages_[4]);
+        v->setContentsMargins(12, 12, 12, 8);
+        v->setSpacing(10);
+        v->addWidget(label(4, "The following copyrights apply:"));
         QLabel* c1 = label(4, "OpenFX headers and the VST 2 interface header: BSD 3-Clause license, used to host video and sound effect plug-ins. "
                               "FFmpeg: GNU LGPL 2.1 or later, loaded as separate libraries.",
-                           19, 94, 405, 26);
-        QLabel* c2 = label(4, "Qt: GNU Lesser General Public License (LGPL) version 3, used for the interface.", 19, 130, 405, 26);
+                           true);
+        QLabel* c2 = label(4, "Qt: GNU Lesser General Public License (LGPL) version 3, used for the interface.", true);
         c1->setObjectName("aboutNotices1");
         c2->setObjectName("aboutNotices2");
-        for (QLabel* c : {c1, c2}) {
-            c->setWordWrap(true);
-            c->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-        }
+        v->addWidget(c1);
+        v->addWidget(c2);
+        v->addStretch(1);
     }
 
+    QStackedWidget* stack_ = nullptr;
     std::vector<QWidget*> pages_;
 };
 
