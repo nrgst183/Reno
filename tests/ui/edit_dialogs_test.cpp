@@ -156,6 +156,23 @@ int main(int argc, char** argv)
     app.undo();
     uitest::settle();
     check(ev(V)->panCrop.empty(), "pan/crop: undo takes the drag back");
+    {
+        // a middle-button drag pans the view, changing nothing
+        const QRectF a0 = view->property("area").toRectF();
+        const size_t steps = AppState::get().undoCount();
+        const QPoint c = a0.center().toPoint();
+        uitest::mousePress(view, c, Qt::MiddleButton);
+        uitest::mouseMove(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::mouseRelease(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::settle(20);
+        const QRectF a1 = view->property("area").toRectF();
+        check(std::fabs(a1.left() - a0.left() - 40) < 1.5 && std::fabs(a1.top() - a0.top() - 25) < 1.5 && AppState::get().undoCount() == steps,
+              "pan/crop: a middle-button drag pans the view", num(a1.left() - a0.left()) + ", " + num(a1.top() - a0.top()));
+        uitest::mousePress(view, c + QPoint(40, 25), Qt::MiddleButton);
+        uitest::mouseMove(view, c, Qt::MiddleButton);
+        uitest::mouseRelease(view, c, Qt::MiddleButton);
+        uitest::settle(20);
+    }
     // sizing: drag the bottom right corner half way to the middle (keeps the shape, about the centre)
     drag(view, at(view, 1.0, 1.0), at(view, 0.75, 0.75));
     {
