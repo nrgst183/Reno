@@ -30,6 +30,7 @@ public class EntryPoint
         vegas = v;
         Prepare();
         Sweep(vegas, "Vegas", 0);
+        CheckOperators();
         foreach (KeyValuePair<string, int> kv in unsupported) vegas.DebugOut("unsupported: " + kv.Key);
         vegas.DebugOut("MEMBERS: " + objects + " objects, " + props + " properties read, " + sets + " set back, " + methods + " methods called, " +
                        unsupported.Count + " members not supported");
@@ -207,4 +208,25 @@ public class EntryPoint
     }
 
     static string Show(object o) { return o == null ? "null" : o.ToString(); }
+
+    // VEGAS defines == and != on each class, and a compiled script or extension calls exactly those (for example
+    // AudioTrack.op_Equality(AudioTrack, AudioTrack)): every class of Reno's that compares as a project item has its own.
+    void CheckOperators()
+    {
+        foreach (Type t in typeof(Vegas).Assembly.GetTypes())
+        {
+            if (!t.IsPublic || !t.IsClass || t.IsGenericTypeDefinition) continue;
+            if (!(t.IsSubclassOf(typeof(RenoObject)) || t == typeof(TrackGroup))) continue;
+            foreach (string op in new string[] { "op_Equality", "op_Inequality" })
+            {
+                MethodInfo m = t.GetMethod(op, BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly, null, new Type[] { t, t }, null);
+                if (m == null || m.ReturnType != typeof(bool)) failures.Add(t.Name + "." + op + "(" + t.Name + ", " + t.Name + ") is missing");
+            }
+        }
+        // and they compare as RenoObject does: the same item, whichever object stands for it
+        if (vegas.Project.Tracks.Count == 0) return;
+        Track a = vegas.Project.Tracks[0], b = vegas.Project.Tracks[0];
+        if (!(a == b) || a != b || a == null || !(a != null)) failures.Add("Track == Track: the same track does not compare equal");
+        if (vegas.Project.Tracks.Count > 1 && vegas.Project.Tracks[0] == vegas.Project.Tracks[1]) failures.Add("Track == Track: two tracks compare equal");
+    }
 }
