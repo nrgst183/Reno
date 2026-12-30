@@ -769,6 +769,7 @@ const std::vector<ShortcutInfo>& shortcutList()
         {"Track Motion", "Copy / Paste Keyframes", "Ctrl+C or Ctrl+V", S::Panel, "the selected keyframes (Ctrl or Shift+click selects several) are pasted at the cursor; also in the keyframe right-click menu"},
         {"Track Motion", "Delete the Selected Keyframes", "Delete", S::Panel, "with the keyframe strip clicked"},
         {"Track Motion", "Copy Keyframes by Dragging", "Ctrl+drag keyframes", S::Panel, "the selected keyframes are copied to where they are dropped"},
+        {"Track Motion", "Undo / Redo", "Ctrl+Z or Alt+Backspace / Ctrl+Shift+Z or Ctrl+Y", S::Panel, "also in Event Pan/Crop (mask points too); the same steps as Edit > Undo"},
         {"Event Pan/Crop", "Mask: Rounded Rectangle / Half Oval", "Alt+drag", S::Panel, "with the Rectangle or the Oval Mask Creation Tool"},
         {"Event Pan/Crop", "Mask: Select / Unselect a Shape", "Alt+Shift+click", S::Panel, "a selected shape has handles to scale it (Shift: keep proportions, Ctrl: about the center) and to rotate it (Shift: 15 degree steps)"},
         {"Event Pan/Crop", "Mask: Duplicate a Shape", "Ctrl+drag", S::Panel, "also Duplicate in the shape's right-click menu"},

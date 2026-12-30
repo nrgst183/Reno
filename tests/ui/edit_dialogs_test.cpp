@@ -156,6 +156,20 @@ int main(int argc, char** argv)
     app.undo();
     uitest::settle();
     check(ev(V)->panCrop.empty(), "pan/crop: undo takes the drag back");
+    // the window's own Undo / Redo keys (the main window's shortcuts do not reach it)
+    drag(view, at(view, 0.5, 0.5), at(view, 0.75, 0.5));
+    uitest::key(view, Qt::Key_Z, Qt::ControlModifier);
+    uitest::settle();
+    check(ev(V)->panCrop.empty(), "pan/crop: Ctrl+Z in the window undoes");
+    uitest::key(view, Qt::Key_Y, Qt::ControlModifier);
+    uitest::settle();
+    check(ev(V)->panCrop.size() == 1 && near(ev(V)->panCrop[0].cx, 0.75, 0.01), "pan/crop: Ctrl+Y in the window redoes");
+    uitest::key(view, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    uitest::settle();
+    check(ev(V)->panCrop.size() == 1, "pan/crop: (Ctrl+Shift+Z with nothing to redo changes nothing)");
+    uitest::key(view, Qt::Key_Backspace, Qt::AltModifier);
+    uitest::settle();
+    check(ev(V)->panCrop.empty(), "pan/crop: Alt+Backspace undoes too");
     // sizing: drag the bottom right corner half way to the middle (keeps the shape, about the centre)
     drag(view, at(view, 1.0, 1.0), at(view, 0.75, 0.75));
     {

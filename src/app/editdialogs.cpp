@@ -3244,6 +3244,16 @@ public:
     bool windowKey(int key, Qt::KeyboardModifiers mods)
     {
         const Qt::KeyboardModifiers m = mods & (Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+        // Edit > Undo / Redo with the main window's keys (its shortcuts do not reach this window): Ctrl+Z or
+        // Alt+Backspace, Ctrl+Shift+Z or Ctrl+Y. Not in the middle of a drag.
+        const bool undo = (m == Qt::ControlModifier && key == Qt::Key_Z) || (m == Qt::AltModifier && key == Qt::Key_Backspace);
+        const bool redo = (m == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_Z) || (m == Qt::ControlModifier && key == Qt::Key_Y);
+        if (undo || redo) {
+            if (!dragging_ && !app_.dragging()) {
+                if (undo) app_.undo(); else app_.redo();
+            }
+            return true;
+        }
         // the keyframes: Ctrl+Left / Ctrl+Right to the previous / next one, Ctrl+C / Ctrl+V copy and paste them, Delete
         // (on the strip) deletes the selected ones
         if (m == Qt::ControlModifier) {
@@ -3287,7 +3297,8 @@ protected:
     // a key that reaches the window itself does the same.
     void makeShortcuts()
     {
-        QStringList keys = {"A", "C", "O", "X", "Y", "Shift+X", "Shift+Y", "F8", "Shift+F8", "Ctrl+Left", "Ctrl+Right", "Ctrl+C", "Ctrl+V", "Del"};
+        QStringList keys = {"A", "C", "O", "X", "Y", "Shift+X", "Shift+Y", "F8", "Shift+F8", "Ctrl+Left", "Ctrl+Right", "Ctrl+C", "Ctrl+V", "Del",
+                            "Ctrl+Z", "Alt+Backspace", "Ctrl+Shift+Z", "Ctrl+Y"};
         keys += extraKeys();
         for (const QString& k : keys) {
             const QKeySequence seq(k);
