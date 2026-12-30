@@ -156,6 +156,27 @@ int main(int argc, char** argv)
     app.undo();
     uitest::settle();
     check(ev(V)->panCrop.empty(), "pan/crop: undo takes the drag back");
+    // a change with the cursor away from the keyframes adds one there (as VEGAS), even with a single keyframe
+    {
+        // the default keyframe at the start: shown before anything is changed, and not deletable while it is the only one
+        QToolButton* delBtn = child<QToolButton>(pc, "deleteKey");
+        check(ev(V)->panCrop.empty() && delBtn && !delBtn->isEnabled(), "pan/crop: the default keyframe at the start cannot be deleted alone");
+        drag(view, at(view, 0.5, 0.5), at(view, 0.75, 0.5));
+        app.setCursor(2.0);
+        uitest::settle();
+        drag(view, at(view, 0.75, 0.5), at(view, 0.75, 0.75));
+        const auto& ks = ev(V)->panCrop;
+        check(ks.size() == 2 && near(ks[0].time, 0) && near(ks[0].cy, 0.5, 0.01) && near(ks[1].time, 2.0, 1e-6) && near(ks[1].cx, 0.75, 0.01) &&
+                  near(ks[1].cy, 0.75, 0.01),
+              "pan/crop: a change away from the only keyframe adds a keyframe at the cursor", num(ks.size()));
+        app.setCursor(0.0);
+        uitest::settle();
+        check(delBtn && delBtn->isEnabled(), "pan/crop: with another keyframe, the first can be deleted");
+        app.undo();
+        app.undo();
+        uitest::settle();
+        check(ev(V)->panCrop.empty(), "pan/crop: (undone)");
+    }
     // sizing: drag the bottom right corner half way to the middle (keeps the shape, about the centre)
     drag(view, at(view, 1.0, 1.0), at(view, 0.75, 0.75));
     {
@@ -465,6 +486,7 @@ int main(int argc, char** argv)
 
         // ---- 2D Shadow and 2D Glow
         {
+            app.setCursor(0.0);     // (at the first keyframe: changes go to it rather than adding keyframes)
             // picture at half size first so the shadow shows
             app.edit("Half", [&](Project& p) {
                 MotionKey k;
