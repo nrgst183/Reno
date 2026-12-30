@@ -20,6 +20,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -2060,6 +2061,8 @@ protected:
     QToolButton *addKey_ = nullptr, *delKey_ = nullptr, *firstKey_ = nullptr, *prevKey_ = nullptr, *nextKey_ = nullptr, *lastKey_ = nullptr;
     double now_ = 0;
     bool dragging_ = false;
+    QElapsedTimer nudgeClock_;
+    uint64_t nudgeRevision_ = 0;
     int listener_ = 0;
 
     double fps() const { return app_.project().settings.fps(); }
@@ -3260,13 +3263,40 @@ public:
             return true;
         }
         if (extraKey(key, mods)) return true;
+        // the arrows nudge the box a pixel of the view (Shift: ten), so further the more it is zoomed out, as in VEGAS.
+        // They reach here when what has the focus does not use them (the
+        // box view, the keyframe strip), not as shortcuts: a number field or list keeps its arrows.
+        if ((m == Qt::NoModifier || m == Qt::ShiftModifier) && nudgeable() &&
+            (key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down)) {
+            const int n = m == Qt::ShiftModifier ? 10 : 1;
+            nudge(key == Qt::Key_Left ? -n : key == Qt::Key_Right ? n : 0, key == Qt::Key_Up ? -n : key == Qt::Key_Down ? n : 0);
+            return true;
+        }
         QToolButton* b = switchFor(key, mods);
         if (!b) return false;
         b->toggle();
         return true;
     }
 
+    // Moves the box at the cursor by dx, dy pixels of the view (at its zoom). Nudges in a row (each within a second of
+    // the one before, nothing else changed between) are one undo step.
+    void nudge(int dx, int dy)
+    {
+        if (dragging_ || app_.dragging()) return;
+        const QRectF a = view_->area();
+        const double fx = view_->noMoveX ? 0.0 : dx / std::max(1.0, a.width());
+        const double fy = view_->noMoveY ? 0.0 : dy / std::max(1.0, a.height());
+        if (fx == 0 && fy == 0) return;
+        const std::string what = undoName() + ": Nudge";
+        const bool more = nudgeClock_.isValid() && nudgeClock_.elapsed() < 1000 && app_.revision() == nudgeRevision_ && app_.undoName() == what;
+        changeBox([fx, fy](Box& b) { b.cx += fx; b.cy += fy; }, what);
+        if (more && app_.undoCount() >= 2) app_.mergeUndo(2, what);
+        nudgeRevision_ = app_.revision();
+        nudgeClock_.restart();
+    }
+
 protected:
+    virtual bool nudgeable() const { return true; }
     virtual bool extraKey(int, Qt::KeyboardModifiers) { return false; }
     virtual QStringList extraKeys() const { return QStringList(); }
     QToolButton* switchFor(int key, Qt::KeyboardModifiers mods) const
@@ -3593,6 +3623,7 @@ private:
         return QSizeF(s.width, s.height);
     }
     std::string undoName() const override { return row_ == MaskRow ? "Event Pan/Crop Mask" : "Event Pan/Crop"; }
+    bool nudgeable() const override { return row_ != MaskRow; }
     std::string clipKind() const override { return row_ == MaskRow ? "mask" : "pancrop"; }
     bool smoothable() const override { return row_ == PositionRow; }
     bool hasPivot() const override { return true; }
