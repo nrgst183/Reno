@@ -244,6 +244,8 @@ public:
     // Called by addTrack for each new track, inside its edit (Set Default Track Properties).
     std::function<void(Project&, Track&)> onNewTrack;
     void removeTrack(uint64_t trackId);
+    // How far (seconds, half a frame) an event added to a track may reach into its neighbour and still count as end to end.
+    static double placeSlack(const Project& p);
     // How media files are opened (tests substitute made-up media).
     MediaPool::Opener mediaOpener;
     // Opens Project Media's Properties for a media (set by the Project Media panel; empty without one).

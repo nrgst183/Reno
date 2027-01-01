@@ -100,9 +100,10 @@ std::vector<Ghost> TimelineWidget::Impl::planMedia(const MediaItem& m, double ti
     double len = m.info.duration;
     if (m.generated) len = app.prefs.generatedLength;
     else if (m.info.isStill || len <= 0) len = app.prefs.stillLength;
+    const double slack = AppState::placeSlack(p);
     auto isFree = [&](const Track& t) {
         for (const Event& e : t.events)
-            if (e.start < start + len - 1e-9 && e.end() > start + 1e-9) return false;
+            if (e.start < start + len - slack && e.end() > start + slack) return false;
         return true;
     };
     auto place = [&](TrackType type) {
@@ -271,6 +272,14 @@ void TimelineWidget::Impl::planDrop(const QMimeData* md, const QPointF& pos, Qt:
     }
 }
 
+double TimelineWidget::Impl::endOf(const std::vector<uint64_t>& events, double otherwise) const
+{
+    double end = -1;
+    for (uint64_t id : events)
+        if (const Event* e = app.project().findEvent(id)) end = std::max(end, e->end());
+    return end >= 0 ? end : otherwise;
+}
+
 // Files added one after another (each one's events in 'each'). With Automatically overlap multiple selected media on,
 // each is moved back to overlap the previous one by the cut-to-overlap amount (added end to end first so they land on
 // the same tracks).
@@ -358,7 +367,7 @@ std::set<uint64_t> TimelineWidget::Impl::addMediaAs(const std::vector<uint64_t>&
             const double len = mediaLength(*mi);
             each.push_back(addOne(m, t, each.empty() || track != kNewTracksAtEnd ? track : 0));
             for (uint64_t e : each.back()) made.insert(e);
-            if (mode == 0) t += len;
+            if (mode == 0) t = endOf(each.back(), t + len);
         }
         if (mode == 0) overlapAdded(each);
     }
@@ -466,7 +475,7 @@ void TimelineWidget::Impl::dropped(QDropEvent* ev)
             const double len = mediaLength(*mi);
             each.push_back(app.addMediaToTimeline(m, t, each.empty() || dr.track != kNewTracksAtEnd ? dr.track : 0));
             for (uint64_t e : each.back()) made.insert(e);
-            t += len;
+            t = endOf(each.back(), t + len);
         }
         overlapAdded(each);
         if (app.undoCount() > steps + 1) app.mergeUndo(app.undoCount() - steps, "Add to Timeline");
@@ -488,7 +497,7 @@ void TimelineWidget::Impl::dropped(QDropEvent* ev)
             const double len = mediaLength(*mi);
             eachFile.push_back(app.addMediaToTimeline(m, t, eachFile.empty() || dr.track != kNewTracksAtEnd ? dr.track : 0));
             for (uint64_t e : eachFile.back()) made.insert(e);
-            t += len;
+            t = endOf(eachFile.back(), t + len);
         }
         overlapAdded(eachFile);
         break;

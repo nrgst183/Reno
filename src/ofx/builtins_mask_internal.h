@@ -24,6 +24,8 @@ void warpFlowForTest(Ctx& c, int quality, double smoothness, double strength, bo
 OfxPluginEntryPoint* maskOverlayPoint(const char* param);
 OfxPluginEntryPoint* maskOverlayBezier();
 OfxPluginEntryPoint* meshWarpOverlay();
+OfxPluginEntryPoint* pictureInPictureOverlay();     // its outline: drag it to move the picture, a corner to size it
+OfxPluginEntryPoint* titlesOverlay();               // the box around the text: drag it to move the text
 
 // Mesh Warp's mesh (builtins_magix.cpp), for its on-screen grid: the points of a WarpData text (x, y per point as fractions of
 // the frame from the top left, row by row from the top), or a regular grid of cellsX x cellsY cells when the text holds none;

@@ -1022,6 +1022,17 @@ void TimelineWidget::Impl::release(QMouseEvent* ev)
     case Drag::TrackHeight:
         if (was.started) app.endDrag(was.heights.size() > 1 ? "Track Heights" : "Track Height");
         break;
+    case Drag::TrackMove:
+        if (was.started) moveTracks(was.moveTracks, was.moveTo);
+        else {
+            if (was.keepTracks) {
+                selTracks.clear();
+                setCurrentTrack(was.hit.track);
+            }
+            clickedButton(was, ev->position());
+        }
+        q->update();
+        break;
     case Drag::Move: finishMove(was); break;
     case Drag::TrimLeft:
     case Drag::TrimRight:

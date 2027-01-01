@@ -117,6 +117,11 @@ protected:
         }
         return nullptr;
     }
+    // The group headings are not shown (a sliver of a row each): not drawn either, or the foot of their text would show.
+    void drawRow(QPainter* p, const QStyleOptionViewItem& o, const QModelIndex& i) const override
+    {
+        if (i.data(kRoleLeaf).toBool()) QTreeWidget::drawRow(p, o, i);
+    }
 
 private:
     const char* format_;

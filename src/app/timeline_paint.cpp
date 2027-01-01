@@ -743,6 +743,7 @@ void TimelineWidget::Impl::paint(QPainter& p, const QRect& clip)
     paintRuler(p, clip);
     drawMoveLabel(p);
     paintCursor(p, clip);
+    paintTrackMove(p);
     paintCorners(p, clip);
     paintedCursor = app.cursor();
     paintedEditCursor = editCursorTime();

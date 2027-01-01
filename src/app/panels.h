@@ -75,6 +75,10 @@ public:
     // the image there (at most 256 pixels
     // a side). An empty function removes it.
     void setPicker(std::function<void(int state, const QRectF& area, const QImage& region)> fn);
+    // The next click in the image goes to 'fn', as fractions of the image from the top left (for the effect whose controls are
+    // shown; another effect shown ends the wait). Empty: no longer wanted.
+    void pickPoint(std::function<void(double x, double y)> fn);
+    bool pickingPoint() const;
     QPointF canonicalToView(double x, double y) const;
 
     // The tool bar's Video Preview on External Monitor button, and the right-click menu's Video Preview Preferences.

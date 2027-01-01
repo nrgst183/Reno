@@ -15,6 +15,7 @@
 #include "mixer.h"
 #include "editdialogs.h"
 #include "mainwindow_tools.h"
+#include "externalmonitor.h"
 #include "keyboard.h"
 #include "trackdefaults.h"
 #include "smalldialogs.h"
@@ -338,6 +339,8 @@ void MainWindow::closeEvent(QCloseEvent* e)
     if (layoutSaver_) layoutSaver_->stop();
     saveWindowLayout();
     fxWindow_->close();
+    // the full-screen preview is a window of its own: left open, it stayed on the screen and kept the program running
+    if (tools_ && tools_->monitor && tools_->monitor->isOpen()) tools_->monitor->close();
     stopAudioProxies();
     stopNestedPreviews();
     e->accept();

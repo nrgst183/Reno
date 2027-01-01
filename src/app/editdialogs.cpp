@@ -2157,6 +2157,13 @@ protected:
         flag(moveYBtn_, &BoxView::noMoveY);
         flag(scaleXBtn_, &BoxView::noScaleX);
         flag(scaleYBtn_, &BoxView::noScaleY);
+        // The switches stay as they were last left, for each kind of window (VEGAS keeps them too: fEventPanCropLockAspect,
+        // fEventPanCropCenterScale, fEventPanCropSnapOn, nEventPanCropMovement, fdwTrackMotionEditState).
+        for (QToolButton* b : {rotateBtn_, snapBtn_, objectBtn_, moveXBtn_, moveYBtn_, lockBtn_, centreBtn_, scaleXBtn_, scaleYBtn_}) {
+            const QString key = "keyframeSwitches/" + QString::fromStdString(clipKind()) + "/" + b->objectName();
+            b->setChecked(QSettings().value(key, b->isChecked()).toBool());
+            QObject::connect(b, &QToolButton::toggled, this, [key](bool on) { QSettings().setValue(key, on); });
+        }
         toolbar_->addStretch(1);
 
         panelRows(0);
@@ -2535,7 +2542,8 @@ protected:
         addKey_ = toolButton(this, "Add Keyframe", "Add a keyframe at the cursor", "addKey");
         delKey_ = toolButton(this, "Delete Keyframe", "Delete the keyframe at the cursor", "deleteKey");
         syncBtn_ = toolButton(this, "Sync Cursor", "The cursor here and the timeline's cursor move together", "syncCursor", true);
-        syncBtn_->setChecked(true);
+        // (one switch for every keyframe window, kept: VEGAS's fKeyframeSyncCursor)
+        syncBtn_->setChecked(QSettings().value("keyframeSwitches/syncCursor", true).toBool());
         for (QToolButton* b : {firstKey_, prevKey_, nextKey_, lastKey_}) keysRow->addWidget(b);
         keysRow->addSpacing(10);
         keysRow->addWidget(addKey_);
@@ -2657,7 +2665,10 @@ protected:
         QObject::connect(prevKey_, &QToolButton::clicked, this, [this] { stepKey(-1); });
         QObject::connect(nextKey_, &QToolButton::clicked, this, [this] { stepKey(1); });
         QObject::connect(syncBtn_, &QToolButton::toggled, this, [this](bool on) {
-            if (on) followCursor();
+            QSettings().setValue("keyframeSwitches/syncCursor", on);
+            if (!on) return;
+            followCursor();
+            refresh();
         });
         view_->onMenu = [this](const QPoint& at) { boxMenu(at); };
         view_->path = [this] {
@@ -2677,7 +2688,7 @@ protected:
         listener_ = app_.addListener([this](int changes) { changed(changes); });
         makeShortcuts();
         view_->setFocus();
-        followCursor();
+        if (syncBtn_->isChecked()) followCursor();      // (else the window's own cursor starts at the first frame)
         refresh();
     }
 

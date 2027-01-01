@@ -256,7 +256,7 @@ void addFiltersMore(std::vector<Def>& out)
             for (PDef& p : d.params)
                 if (p.name == "Location") p.def = {0.5, 0.5};
         }
-        if (std::string(r.id) == "pictureinpicture") { vfxTune(d, "Angle", 0, -1800, 1800); vfxTune(d, "Scale", 0.5, 0.1, 10); vfxTune(d, "DistortionScaleY", 0.5, 0.1, 10); }
+        if (std::string(r.id) == "pictureinpicture") { vfxTune(d, "Angle", 0, -1800, 1800); vfxTune(d, "Scale", 0.5, 0.1, 10); vfxTune(d, "DistortionScaleY", 0.5, 0.1, 10); d.overlay = pictureInPictureOverlay(); }
         if (std::string(r.id) == "starburstvelvetmatter") vfxTune(d, "Orientation", 45, 0, 360);
         if (std::string(r.id) == "glintvelvetmatter") vfxTune(d, "EffectOrientation", 0, 0, 360);
         // VEGAS's managed Rays starts from its "Luminance" preset, whose light sits at (0.86, 0.23 from the top); the OpenFX preset file Reno's data comes from has 0.5 0.5 there (see builtinPresetPackage)

@@ -2093,6 +2093,45 @@ QImage Playback::renderNow(double seconds)
     return img ? toQImage(*img) : QImage();
 }
 
+QImage Playback::renderBefore(double seconds, uint64_t slotId)
+{
+    Project p = *app_.snapshot();
+    // the chain without the effect and those drawn after it (the pre-pan/crop ones are drawn first)
+    auto cut = [&](FxChain& chain) {
+        size_t at = 0;
+        while (at < chain.size() && chain[at].id != slotId) ++at;
+        if (at == chain.size()) return false;
+        const bool before = chain[at].beforePanCrop;
+        FxChain kept;
+        for (size_t k = 0; k < chain.size(); ++k)
+            if (chain[k].beforePanCrop == before ? k < at : !before) kept.push_back(chain[k]);
+        chain = kept;
+        return true;
+    };
+    if (!cut(p.videoOut)) {
+        p.videoOut.clear();
+        for (Track& t : p.tracks) {
+            if (t.type != TrackType::Video || cut(t.fx)) continue;
+            uint64_t found = 0;
+            for (const Event& e : static_cast<const Track&>(t).events)
+                for (const FxSlot& s : e.fx)
+                    if (s.id == slotId) found = e.id;
+            Event* e = found ? p.findEvent(found) : nullptr;
+            if (!e) continue;
+            cut(e->fx);
+            // at full strength: neither faded nor see-through
+            e->fadeIn = e->fadeOut = 0;
+            e->gain = 1.0;
+            e->envelopes.clear();
+            t.fx.clear();
+            t.envelopes.clear();
+            t.level = 1.0;
+        }
+    }
+    ImagePtr img = video_.render(p, seconds, FrameOptions());
+    return img ? toQImage(*img) : QImage();
+}
+
 // A frame: from the frames kept (the last few, the Dynamic RAM Preview, a prerendered stretch) or rendered now.
 // 'rendered' says it was rendered, in 'ms'. Null if it could not be made or was no longer wanted ('cancel').
 QImage Playback::renderFrame(const Project& p, double t, int64_t frame, uint64_t stamp, double scale, bool draft,

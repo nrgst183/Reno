@@ -133,6 +133,7 @@ struct Ctx {
     // The same without cutting to 32 bits (TV Simulator's roll and noise run on the whole number).
     int64_t legacySeedTime64() const;
     int frameW = 0, frameH = 0;
+    bool atRest = false;                // Titles & Text: laid out without its animation, in the middle of the frame (titlesBox)
     // The render scale: pixels of this frame per pixel of the project's frame (1: project size; 0.5: half-size preview). Sizes an effect measures in
     // pixels (radius, distance, line width, text size) are multiplied by it with px(); fractions of the frame need nothing.
     double scale = 1.0;
@@ -283,6 +284,7 @@ void secondaryGammaCurve(double gamma, float& c, float& a);
 
 void vegasTiesDown(Buf& b);                 // float result of such an effect going into an 8-bit frame: values exactly half way between two levels go to the lower one (builtins.cpp)
 bool vegasDrawsFloat(const std::string& id);      // effects VEGAS draws in float even in an 8-bit project (builtins.cpp): Ctx::levels stays off for them
+bool titlesBox(Ctx& c, double box[4]);            // where Titles & Text's text is around its Location (builtins_gen.cpp)
 bool vegasUsesOpenCl(const std::string& id);      // VEGAS renders it with its OpenCL kernels (GPU acceleration on, and the effect has an OpenCL processor); builtins.cpp
 
 // Levels' gamma curve as 4097 values over 0..1 (builtins_filters.cpp; the GPU planner uses it too).

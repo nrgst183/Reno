@@ -1796,12 +1796,16 @@ bool effectPlacement(const Project& p, uint64_t slotId, double t, double out[6])
         for (const FxSlot& s : tr.fx)
             if (s.id == slotId) found = true;
         for (const Event& e : tr.events) {
-            for (const FxSlot& s : e.fx) {
-                if (s.id != slotId) continue;
+            const MediaItem* mi = p.findMedia(e.mediaId);
+            // (generated media's own effect: the event showing it at this time; its picture goes through Pan/Crop as media does)
+            const bool generator = mi && mi->generated && mi->generator.id == slotId && t >= e.start - 1e-9 && t < e.end();
+            const FxSlot* own = generator ? &mi->generator : nullptr;
+            for (const FxSlot& s : e.fx)
+                if (s.id == slotId) own = &s;
+            if (own) {
                 found = true;
-                if (!s.beforePanCrop) continue;
+                if (!generator && !own->beforePanCrop) continue;
                 // a pre-pan/crop effect: its frame is the media at its own size; Pan/Crop shows a box of that
-                const MediaItem* mi = p.findMedia(e.mediaId);
                 double mw = 0, mh = 0;
                 if (mi) mi->shownSize(mw, mh);
                 if (!mi || mi->generated || !(mw > 0 && mh > 0)) { mw = W; mh = H; }

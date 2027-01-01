@@ -947,12 +947,15 @@ uint64_t AppState::addGeneratedMedia(const std::string& pluginId, const std::str
     return id;
 }
 
-static bool rangeFree(const Track& t, double a, double b)
+// ('slack': seconds an overlap may last and still count as none; AppState::placeSlack)
+static bool rangeFree(const Track& t, double a, double b, double slack = 1e-9)
 {
     for (const auto& e : t.events)
-        if (e.start < b - 1e-9 && e.end() > a + 1e-9) return false;
+        if (e.start < b - slack && e.end() > a + slack) return false;
     return true;
 }
+
+double AppState::placeSlack(const Project& p) { return p.settings.fps() > 0 ? 0.5 / p.settings.fps() + 1e-6 : 1e-9; }
 
 uint64_t AppState::addTrack(TrackType type, int index)
 {
@@ -1029,6 +1032,9 @@ std::vector<uint64_t> AppState::addMediaToTimeline(uint64_t mediaId, double time
         if (ranged) len = range.out - range.in;
         else if (m.subclipLength > 0 && !m.generated && !m.info.isStill) len = m.subclipLength;
         const double end = start + len;
+        // An event starts on a frame but ends where its media does, so the next one, starting on the frame nearest that end,
+        // can begin up to half a frame before it. That is end to end, not taken: files dropped together stay on one track.
+        const double slack = placeSlack(p);
         // A file with more than two channels (Preferences > Audio): one event per channel or pair, each on its own
         // track, or (mixdown) one event mixed to stereo.
         std::vector<std::pair<int, int>> picks;
@@ -1052,10 +1058,10 @@ std::vector<uint64_t> AppState::addMediaToTimeline(uint64_t mediaId, double time
             Track* target = nullptr;
             const bool atEnd = trackHint == kNewTracksAtEnd;
             if (Track* hint = p.findTrack(trackHint))
-                if (hint->type == type && rangeFree(*hint, start, end)) target = hint;
+                if (hint->type == type && rangeFree(*hint, start, end, slack)) target = hint;
             if (!target && !atEnd)
                 for (auto& t : p.tracks)
-                    if (t.type == type && rangeFree(t, start, end)) { target = &t; break; }
+                    if (t.type == type && rangeFree(t, start, end, slack)) { target = &t; break; }
             if (!target) {
                 Track t;
                 t.id = p.newId();
@@ -1074,6 +1080,18 @@ std::vector<uint64_t> AppState::addMediaToTimeline(uint64_t mediaId, double time
             e.length = len;
             if (ranged) e.offset = range.in;
             else if (m.subclipLength > 0 && !m.generated && !m.info.isStill) e.offset = m.subclipStart;
+            // the part of a frame that would overlap is cut from whichever of the two ends there
+            for (size_t k = 0; k < target->events.size(); ++k) {
+                const Event& o = static_cast<const Track*>(target)->events[k];
+                if (o.start < start && o.end() > start && !o.locked) {
+                    Event& cut = target->events[k];
+                    cut.length = start - cut.start;
+                    cut.fadeOut = std::min(cut.fadeOut, cut.length);
+                    cut.fadeIn = std::min(cut.fadeIn, cut.length - cut.fadeOut);
+                } else if (o.start > start && o.start < start + e.length) {
+                    e.length = o.start - start;
+                }
+            }
             e.group = group;
             e.name = m.name;
             // (VEGAS 18 manual p530: "Import stereo as dual mono" names the two events "<name> [Channel 1]" / "[Channel 2]")

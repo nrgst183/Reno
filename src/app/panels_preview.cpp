@@ -1095,6 +1095,9 @@ private:
         if (chain)
             for (const FxSlot& f : *chain)
                 if (f.id == slot_) return &f;
+        if (fxTarget_.kind == FxTarget::Generator)
+            for (const MediaItem& m : AppState::get().project().media)
+                if (m.generated && m.generator.id == slot_) return &m.generator;
         return nullptr;
     }
 
@@ -1156,6 +1159,13 @@ private:
         if (fxTarget_.kind == FxTarget::Event) {
             const Event* ev = app.project().findEvent(fxTarget_.id);
             if (!ev || app.cursor() < ev->start - 1e-9 || app.cursor() >= ev->start + ev->length) return nullptr;
+        }
+        if (fxTarget_.kind == FxTarget::Generator) {
+            // generated media: while an event shows it
+            const Project& p = app.project();
+            const double t = p.frameTime(p.frameAt(app.cursor()));
+            double m[6];
+            if (!effectPlacement(p, slot_, t, m)) return nullptr;
         }
         return now;
     }
@@ -1464,6 +1474,7 @@ struct PreviewWidget::Impl {
     Playback* pb = nullptr;
     std::unique_ptr<ListenerHandle> busyListener;      // wakes the rendering-indicator check up after a change
     PictureView* view = nullptr;
+    bool pointPick = false;             // the picker is pickPoint's
     GlyphButton *bypass = nullptr, *overlays = nullptr, *play = nullptr;
     QToolButton* qualityButton = nullptr;
     QLabel *project = nullptr, *previewInfo = nullptr, *frame = nullptr, *display = nullptr;
@@ -2392,7 +2403,30 @@ void PreviewWidget::setQuality(PreviewQuality quality, PreviewSize size)
     s.setValue("prefs/previewQuality", QString(qk));
 }
 
-void PreviewWidget::setOverlayEffect(uint64_t slotId, const FxTarget& target) { d->view->setOverlay(slotId, target); }
+void PreviewWidget::setOverlayEffect(uint64_t slotId, const FxTarget& target)
+{
+    if (d->pointPick && slotId != overlayEffect()) pickPoint(nullptr);
+    d->view->setOverlay(slotId, target);
+}
+void PreviewWidget::pickPoint(std::function<void(double x, double y)> fn)
+{
+    if (!fn) {
+        if (d->pointPick) setPicker(nullptr);
+        return;
+    }
+    setPicker([this, fn](int state, const QRectF& area, const QImage&) {
+        if (state != 3) return;
+        const QPointF at = area.center();
+        // (not from inside the picker's own call, which this ends)
+        QTimer::singleShot(0, this, [this, fn, at] {
+            if (!d->pointPick) return;
+            pickPoint(nullptr);
+            fn(at.x(), at.y());
+        });
+    });
+    d->pointPick = true;
+}
+bool PreviewWidget::pickingPoint() const { return d->pointPick; }
 uint64_t PreviewWidget::overlayEffect() const { return d->view->overlaySlot(); }
 bool PreviewWidget::overlayActive() const { return d->view->overlayActive(); }
 bool PreviewWidget::overlayDrawn() const { return d->view->overlayDrawn(); }
@@ -2406,6 +2440,7 @@ void PreviewWidget::setShowOverlays(bool on)
 QWidget* PreviewWidget::pictureWidget() const { return d->view; }
 void PreviewWidget::setPicker(std::function<void(int state, const QRectF& area, const QImage& region)> fn)
 {
+    d->pointPick = false;
     d->view->picker = fn;
     d->view->setPickerOn((bool)fn);
 }

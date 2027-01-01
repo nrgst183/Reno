@@ -438,6 +438,42 @@ int main(int argc, char** argv)
               num(e3->start) + " " + num(e3->length) + " " + num(e3->offset));
         check(st().undoName() == "Trim Event", "named Trim Event", st().undoName());
         st().undo();
+        // drawn out past its media, an edge snaps where the media ends, at each of a looped event's notches (issue #33)
+        {
+            const double dur = p.findMedia(ids.clip)->info.duration, pps = (w.xAt(10.0) - w.xAt(0.0)) / 10.0;
+            // e3 in the middle of a track of its own, 1.37 s from its media's end, so that nothing else is near to snap to
+            auto place = [&](bool loop, bool reverse) {
+                st().edit("Place", [&](Project& q) {
+                    q.findEvent(ids.e5)->start = q.findEvent(ids.e6)->start = 300;
+                    Event* e = q.findEvent(ids.e3);
+                    e->start = 4.3;
+                    e->length = 1.1;
+                    e->offset = reverse ? 1.37 : dur - 1.1 - 1.37;
+                    e->loop = loop;
+                    e->reverse = reverse;
+                });
+            };
+            auto pull = [&](double to, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+                const int y = w.trackRect(ids.v2).top() + 40;
+                uitest::mouseDrag(&w, QPoint(w.xAt(5.4) - 1, y), QPoint(w.xAt(5.4) - 1 + (int)std::lround((to - 5.4) * pps) + 4, y), 8, mods);
+                const double end = ev(ids.e3)->end();
+                st().undo();
+                return end;
+            };
+            const double want = 5.4 + 1.37;
+            for (int k = 0; k < 3; ++k) {
+                place(k == 1, k == 2);
+                const double end = pull(want);
+                check(near(end, want, fr * 0.51), std::string("a right edge snaps to the media's end: ") + (k == 1 ? "looped" : k == 2 ? "reversed" : "not looped"), num(end));
+                const double free = pull(want, Qt::ShiftModifier);
+                check(!near(free, want, fr * 0.51), "not with Shift", num(free));
+                if (k == 1) {
+                    const double second = pull(want + dur);
+                    check(near(second, want + dur, fr * 0.51), "and to the next time round", num(second) + " " + num(want + dur));
+                }
+                st().undo();
+            }
+        }
         // right edge, past the start: stops at one frame
         uitest::mouseDrag(&w, QPoint(w.xAt(7.0) - 1, v2.top() + 40), QPoint(w.xAt(0.5), v2.top() + 40), 8, Qt::ShiftModifier);
         check(near(ev(ids.e3)->length, fr) && near(ev(ids.e3)->start, 2.0), "a trim never leaves less than one frame", num(ev(ids.e3)->length));
@@ -792,6 +828,112 @@ int main(int argc, char** argv)
         check(open, "opens the name box");
         w.setFocus();
         uitest::settle(10);
+    }
+
+    // ---------------------------------------------------------------- tracks dragged by their headers (issue #29)
+    {
+        buildProject();
+        w.zoomToFit();
+        uitest::settle(20);
+        auto order = [] {
+            std::vector<uint64_t> v;
+            for (const Track& t : st().project().tracks) v.push_back(t.id);
+            return v;
+        };
+        // a place on a header that is no control: its name, else its empty part
+        auto spot = [&](uint64_t track) { return w.headerPartRect(track, TimelineWidget::PartName).center(); };
+        auto above = [&](uint64_t track) { return QPoint(60, w.headerRect(track).top() + 4); };
+        const std::vector<uint64_t> start = order();
+        const size_t steps = st().undoCount();
+        uitest::mouseClick(&w, spot(ids.v2));
+        check(order() == start && st().undoCount() == steps && st().currentTrack == ids.v2, "a click on a header only selects the track");
+        uitest::mouseDrag(&w, spot(ids.v2), above(ids.v1));
+        check(order() == std::vector<uint64_t>({ids.v2, ids.v1, ids.a1, ids.a2}) && st().undoName() == "Move Track", "a header dragged up moves its track there", st().undoName());
+        check(st().undoCount() == steps + 1, "as one undo step");
+        st().undo();
+        check(order() == start, "undo puts it back");
+        uitest::mouseDrag(&w, spot(ids.v1), QPoint(60, w.headerRect(ids.a2).bottom() + 15));
+        check(order() == std::vector<uint64_t>({ids.v2, ids.a1, ids.a2, ids.v1}), "dragged below the last track it goes to the end");
+        st().undo();
+        uitest::mouseDrag(&w, spot(ids.v1), spot(ids.v1) + QPoint(0, 12));
+        check(order() == start && st().undoCount() == steps, "let go where it was, nothing changes");
+        uitest::mousePress(&w, spot(ids.v2));
+        uitest::mouseMove(&w, spot(ids.v2) - QPoint(0, 20));
+        uitest::mouseMove(&w, above(ids.v1));
+        uitest::shot(&w, out + "/tl_trackmove.png");
+        uitest::key(&w, Qt::Key_Escape);
+        uitest::mouseRelease(&w, above(ids.v1));
+        check(order() == start, "Escape cancels it");
+        // two selected tracks go together
+        uitest::mouseClick(&w, spot(ids.a1));
+        uitest::mouseClick(&w, spot(ids.a2), Qt::LeftButton, Qt::ControlModifier);
+        uitest::mouseDrag(&w, spot(ids.a2), above(ids.v1));
+        check(order() == std::vector<uint64_t>({ids.a1, ids.a2, ids.v1, ids.v2}) && st().undoName() == "Move Tracks", "selected tracks move together", st().undoName());
+        st().undo();
+        uitest::mouseClick(&w, spot(ids.a1));
+        check(w.selectedTracks() == std::set<uint64_t>{ids.a1}, "a click on one of several selected tracks selects just it");
+        // a compositing parent takes its child along
+        st().edit("Child", [](Project& p) { p.findTrack(ids.v2)->compositeLevel = 1; });
+        uitest::mouseDrag(&w, spot(ids.v1), QPoint(60, w.headerRect(ids.a2).bottom() + 15));
+        check(order() == std::vector<uint64_t>({ids.a1, ids.a2, ids.v1, ids.v2}) && st().project().tracks[3].compositeLevel == 1, "a compositing parent takes its child along");
+        st().undo();
+        st().undo();
+        // out of a track group, and into one
+        st().edit("Group", [](Project& p) { for (uint64_t t : {ids.v1, ids.v2}) p.findTrack(t)->trackGroup = 900; });
+        uitest::settle(20);
+        uitest::mouseDrag(&w, spot(ids.v1), QPoint(60, w.headerRect(ids.a2).bottom() + 15));
+        check(st().project().tracks.back().id == ids.v1 && st().project().tracks.back().trackGroup == 0, "a track dragged out of its track group leaves it");
+        st().undo();
+        uitest::mouseDrag(&w, spot(ids.a2), above(ids.v2));
+        check(order() == std::vector<uint64_t>({ids.v1, ids.a2, ids.v2, ids.a1}) && st().project().tracks[1].trackGroup == 900, "one dropped inside a track group joins it");
+        st().undo();
+        st().selectOnly(0);
+    }
+
+    // ---------------------------------------------------------------- files that end between two frames (issue #31)
+    {
+        st().newProject();
+        std::string err;
+        const uint64_t clip = st().importMedia("synth:1", &err);
+        std::vector<uint64_t> media;
+        // lengths that end at every part of a frame
+        st().edit("Lengths", [&](Project& p) {
+            const MediaItem base = *p.findMedia(clip);
+            for (int k = 0; k < 24; ++k) {
+                MediaItem m = base;
+                m.id = p.newId();
+                m.info.duration = 2.0 + 0.0137 * (k * 7 % 24);
+                p.media.push_back(m);
+                media.push_back(m.id);
+            }
+        });
+        QByteArray list;
+        for (uint64_t m : media) list += QByteArray::number((qulonglong)m) + " ";
+        QMimeData md;
+        md.setData(kMimeMedia, QByteArray::number((qulonglong)media.front()));
+        md.setData("application/x-reno-media-list", list);
+        w.zoomToFit();
+        uitest::settle(20);
+        dropAt(&w, &md, QPoint(w.xAt(1.0), w.height() / 2));
+        int videos = 0, audios = 0;
+        size_t events = 0;
+        double gap = 0, over = 0;
+        const double fr1 = 1.0 / st().project().settings.fps();
+        for (const Track& t : st().project().tracks) {
+            (t.type == TrackType::Video ? videos : audios) += 1;
+            events += t.events.size();
+            for (size_t k = 1; k < t.events.size(); ++k) {
+                const double d = t.events[k].start - t.events[k - 1].end();
+                gap = std::max(gap, d);
+                over = std::max(over, -d);
+            }
+        }
+        check(events == media.size() * 2 && videos == 1 && audios == 1, "files dropped together stay on one video and one audio track",
+              strfmt("%d events, %d video, %d audio tracks", (int)events, videos, audios));
+        check(over < 1e-9 && gap <= fr1 * 0.5 + 1e-6, "end to end: no overlap, no gap of over half a frame", strfmt("gap %.5f over %.5f", gap, over));
+        // one really on top of another still goes to a track of its own
+        st().addMediaToTimeline(clip, 2.0, st().project().tracks[0].id);
+        check(st().project().tracks.size() > 2, "media put on top of other media still gets another track");
     }
 
     // ---------------------------------------------------------------- drops

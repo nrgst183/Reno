@@ -304,6 +304,7 @@ enum class Drag {
     SnapOffset,
     EventGain,
     TrackKeys,
+    TrackMove,                          // a track header dragged up or down: its track (all selected ones) goes elsewhere in the list
     Send                                // the send slider of a track header's multipurpose row
 };
 
@@ -564,6 +565,10 @@ struct TimelineWidget::Impl {
         mutable int audioOnly = -1;
         int bandMode = 0;
         std::vector<std::pair<uint64_t, int>> heights;
+        // TrackMove: the tracks moved, and the track they would go before now (the number of tracks: the end)
+        std::set<uint64_t> moveTracks;
+        size_t moveTo = 0;
+        bool keepTracks = false;            // pressed on one of several selected tracks: only it, if this turns out a click
     } drag;
     qint64 rightMenuAt = 0;
     double snapLine = -1;
@@ -762,6 +767,11 @@ struct TimelineWidget::Impl {
     int compositeDepth(const Track& t, std::vector<const Track*>* parents = nullptr) const;
     bool hasCompositeChildren(const Track& t) const;
     void shiftCompositeLevel(uint64_t trackId, int by, const char* what);
+    // Dragging tracks to another place in the list (VEGAS: drag a track header). A compositing parent takes its children.
+    void updateTrackMove(const QPointF& pos);
+    void paintTrackMove(QPainter& p);
+    bool dropTracksAt(double y, size_t& to, int& lineY) const;
+    void moveTracks(const std::set<uint64_t>& ids, size_t to);
     void compositeModeMenu(QMenu& m, uint64_t trackId, bool parent);
 
     // ---- the multipurpose send row: which bus or assignable FX chain each track's row shows (VEGAS's radio choice in
@@ -911,6 +921,7 @@ struct TimelineWidget::Impl {
     double gridStep(double minPx = 6.0) const;
     double quantized(double t) const;
     bool dragIsAudioOnly() const;
+    void addMediaEnds(const Event& e, const Mover& m, int side, std::vector<double>& snaps) const;
     // The snap target nearest 't' within 'reach' seconds (snapReach(): Preferences' snap distance; a caller trying many
     // times reads it once).
     double snapReach() const;
@@ -1742,6 +1753,10 @@ struct TimelineWidget::Impl {
     // Editing's "Cut-to-overlap conversion" length (as in VEGAS). 'm' moved by 'delta' seconds onto track 'track':
     // looks for an edge nearer its snap point than 'best' and puts the difference there and the snap point in 'line'.
     void overlapSnap(const Mover& m, int track, double delta, bool ripple, double reach, double& best, double& line) const;
+
+    // Where the last of 'events' ends: the next of several files added goes there, on the nearest frame. (The files' lengths added
+    // up from the start could be nearly a frame off, and the next file then overlapped the one before and got another track.)
+    double endOf(const std::vector<uint64_t>& events, double otherwise) const;
 
     void overlapAdded(const std::vector<std::vector<uint64_t>>& each);
     std::vector<uint64_t> dropMediaIds(const DropState& dr, const std::vector<QUrl>& urls);

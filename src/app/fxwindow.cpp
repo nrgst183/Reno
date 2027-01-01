@@ -1375,6 +1375,7 @@ class OfxPanel : public Panel {
 public:
     // The keyframe strip is shown (Animate): changes set keyframes (autoKeys)
     std::function<bool()> animating;
+    std::function<bool(std::function<void(double, double)>)> pickPoint;     // (FxWindow::onPickPoint)
     OfxPanel(QWidget* parent, uint64_t slot, ofx::Instance* inst, std::function<double()> timeFn, std::function<void(double)> seekFn,
              GroupMemory* memory, Playback* playback)
         : Panel(parent), inst_(inst), time_(std::move(timeFn)), seek_(std::move(seekFn)), memory_(memory), playback_(playback)
@@ -2448,11 +2449,43 @@ private:
         refresh(false);
     }
 
+    void pickedNeutral(size_t ri, double x, double y)
+    {
+        AppState::get().status(std::string());
+        ofx::Instance* inst = live();
+        ofx::Param* p = inst ? inst->params.find("WhiteColor") : nullptr;
+        const QImage im = p ? playback_->renderBefore(AppState::get().cursor(), slotId) : QImage();
+        if (im.isNull()) return;
+        // the mean of 3 x 3 pixels, so that noise does not decide it
+        const int cx = std::min(im.width() - 1, std::max(0, (int)(x * im.width()))), cy = std::min(im.height() - 1, std::max(0, (int)(y * im.height())));
+        double r = 0, g = 0, b = 0, n = 0;
+        for (int v = std::max(0, cy - 1); v <= std::min(im.height() - 1, cy + 1); ++v)
+            for (int u = std::max(0, cx - 1); u <= std::min(im.width() - 1, cx + 1); ++u) {
+                const QColor c = im.pixelColor(u, v);
+                r += c.redF(); g += c.greenF(); b += c.blueF();
+                n += 1;
+            }
+        oneStep(ri, "Pick", [&] { inst->userSetValue(p, {r / n, g / n, b / n}, time_()); });
+        playback_->requestFrame();
+        soon_->start(0);
+    }
+
     void pushed(size_t ri)
     {
         if (closed_) return;
         ofx::Instance* inst = live();
         if (!inst) return;
+        // White Balance's Select neutral color, as VEGAS's dropper: the color is picked in the Video Preview, from the picture as it
+        // is without the effect (pressed again: not after all)
+        if (pickPoint && playback_ && rows_[ri].param->name == "SelectWhiteColor" && inst->params.find("WhiteColor")) {
+            QPointer<OfxPanel> self(this);
+            const bool waiting = pickPoint([self, ri](double x, double y) {
+                if (self && !self->closed_) self->pickedNeutral(ri, x, y);
+            });
+            if (waiting) pickPoint(nullptr);
+            AppState::get().status(waiting ? "" : "Select neutral color: click something in the Video Preview that should be gray or white.");
+            return;
+        }
         oneStep(ri, "Press", [&] { inst->userPushButton(rows_[ri].param, time_()); });
         if (playback_) playback_->requestFrame();
         soon_->start(0);
@@ -4257,7 +4290,7 @@ public:
         h->setContentsMargins(6, 2, 6, 2);
         sync = smallButton(this, keyPicIcon(KeyPic::Sync, pal), "Sync Cursor: the cursor here and the timeline's cursor move together", "fxKeySync");
         sync->setCheckable(true);
-        sync->setChecked(true);
+        sync->setChecked(QSettings().value("keyframeSwitches/syncCursor", true).toBool());      // (as Pan/Crop's: one switch, kept)
         first = smallButton(this, keyPicIcon(KeyPic::First, pal), "First Keyframe", "fxKeyFirst");
         prev = smallButton(this, keyPicIcon(KeyPic::Prev, pal), "Previous Keyframe", "fxKeyPrev");
         next = smallButton(this, keyPicIcon(KeyPic::Next, pal), "Next Keyframe", "fxKeyNext");
@@ -4424,7 +4457,7 @@ struct FxWindow::Impl {
     QToolButton* progressBtn = nullptr;
     KeyPanel* keys = nullptr;
     // the keyframe controller's Sync Cursor: on, its cursor is the timeline's; off, it has its own (in the effect's frames)
-    bool syncCursor = true;
+    bool syncCursor = QSettings().value("keyframeSwitches/syncCursor", true).toBool();
     double ownFrames = 0;
     mutable FxChain single;
     QMenu* addMenu = nullptr;
@@ -5411,6 +5444,7 @@ public:
             ofx::Instance* inst = app.fx.video(s->id);
             OfxPanel* op = new OfxPanel(holder, s->id, inst, [this] { return fxTime(); }, [this](double frames) { seekFx(frames); }, &groupMemory, playback);
             op->animating = [this] { return animateBtn && animateBtn->isChecked(); };
+            if (q->onPickPoint) op->pickPoint = [this](std::function<void(double, double)> fn) { return q->onPickPoint(std::move(fn)); };
             made = op;
         } else if (want.compare(0, 6, "audio-") == 0 && s) {
             AudioPlugin* plugin = app.fx.audio(s->id);
@@ -5822,6 +5856,7 @@ public:
             if (!on) ownFrames = fxTime();
             // (back on: the controller's cursor goes to the timeline's, as in Pan/Crop)
             syncCursor = on;
+            QSettings().setValue("keyframeSwitches/syncCursor", on);
             if (panel) panel->refresh(true);
             keys->refresh();
         });

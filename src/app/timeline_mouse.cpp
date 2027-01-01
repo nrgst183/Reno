@@ -146,6 +146,10 @@ void TimelineWidget::Impl::selectTracksForPress(const Hit& h, Qt::KeyboardModifi
             selTracks.clear();
             const Project& pr = app.project();
             for (int k = std::min(a, b); k >= 0 && k <= std::max(a, b) && k < (int)pr.tracks.size(); ++k) selTracks.insert(pr.tracks[(size_t)k].id);
+        } else if ((h.part == Part::HeaderBody || h.part == Part::HeaderName) && selectedTracks().count(h.track) && selectedTracks().size() > 1) {
+            // one of several selected tracks: a drag moves them all; a click (release) selects just this one
+            drag.keepTracks = true;
+            keepCurrent = true;
         } else {
             selTracks.clear();
         }
@@ -585,6 +589,10 @@ void TimelineWidget::Impl::press(QMouseEvent* ev)
     case Part::EventSnap:
         pressSnapFlag(h);
         break;
+    case Part::HeaderBody:
+    case Part::HeaderName:
+        if (h.track && !(mods & (Qt::ControlModifier | Qt::ShiftModifier | Qt::AltModifier))) drag.kind = Drag::TrackMove;
+        break;
     case Part::HeaderMenu:
     case Part::HeaderGap:
     case Part::HeaderArm:
@@ -625,7 +633,7 @@ void TimelineWidget::Impl::press(QMouseEvent* ev)
         lightEdgesAt(app.cursor());
     }
     const bool dragsView = drag.kind != Drag::None && drag.kind != Drag::Level && drag.kind != Drag::Pan && drag.kind != Drag::Fade &&
-                           drag.kind != Drag::HeaderWidth && drag.kind != Drag::SurroundPoint && drag.kind != Drag::Send;
+                           drag.kind != Drag::HeaderWidth && drag.kind != Drag::SurroundPoint && drag.kind != Drag::Send && drag.kind != Drag::TrackMove;
     if (dragsView) autoScroll->start();
     overlaysChanged();
 }
@@ -1840,6 +1848,7 @@ bool TimelineWidget::Impl::beginEdge()
     std::set<uint64_t> ids;
     for (const Mover& m : drag.movers) ids.insert(m.id);
     drag.snaps = snapTargets(ids, true);
+    if (drag.kind == Drag::TrimLeft || drag.kind == Drag::TrimRight) addMediaEnds(*e, drag.movers[0], left ? -1 : 1, drag.snaps);
     drag.ripple = opt.autoRipple && drag.kind == Drag::TrimRight;
     if (drag.ripple) {
         std::set<uint64_t> tracks;
@@ -1853,6 +1862,26 @@ bool TimelineWidget::Impl::beginEdge()
     app.beginDrag();
     drag.started = true;
     return true;
+}
+
+// The places a trimmed edge ('side' -1 start, 1 end) can be where the event shows its media up to an end of it: where a looped
+// event's notches are (drawLoopNotches), or the one place where a media that does not loop runs out.
+void TimelineWidget::Impl::addMediaEnds(const Event& e, const Mover& m, int side, std::vector<double>& snaps) const
+{
+    if (m.mediaLength <= 0 || m.rate <= 0) return;
+    const double each = m.mediaLength / m.rate;
+    // how far outwards from the edge the media has left to show there
+    double left = 0;
+    if ((side > 0) != e.reverse) left = (m.mediaLength - m.offset) / m.rate - m.length;     // (towards the media's end)
+    else left = m.offset / m.rate;                                                          // (towards its start)
+    const double edge = side < 0 ? m.start : m.end();
+    if (!m.loop) snaps.push_back(edge + side * left);
+    else if (each * pps >= 8.0) {
+        // every pass of the media, as far as the view goes (and back to the event's other end)
+        const double out = std::max(0.0, side < 0 ? edge : viewStart + 2.0 * viewW() / pps - edge);
+        for (int64_t k = (int64_t)std::ceil((-m.length - left) / each); left + (double)k * each <= out; ++k) snaps.push_back(edge + side * (left + (double)k * each));
+    }
+    std::sort(snaps.begin(), snaps.end());
 }
 
 void TimelineWidget::Impl::updateEdge(const QPointF& pos, Qt::KeyboardModifiers mods)
@@ -2021,6 +2050,7 @@ void TimelineWidget::Impl::dragTo(const QPointF& pos, Qt::KeyboardModifiers mods
         setHeaderWidth((int)std::lround(drag.startValue + pos.x() - drag.pressPos.x()));
         break;
     case Drag::TrackHeight: updateTrackEdge(pos); break;
+    case Drag::TrackMove: updateTrackMove(pos); break;
     case Drag::TrackKeys:
         if (!drag.started) {
             if (std::fabs(pos.x() - drag.pressPos.x()) < 3.0) return;

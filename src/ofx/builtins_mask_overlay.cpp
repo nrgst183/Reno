@@ -11,6 +11,7 @@
 //   Delete / Backspace          removes the selected point;     C   makes it a corner (no handles);     S   makes it smooth;
 //   Enter                       closes the outline;             Escape   lets go of the selection.
 #include "builtins_mask_internal.h"
+#include "../core/base.h"
 #include "ofxInteract.h"
 #include "ofxParam.h"
 #include "ofxProperty.h"
@@ -780,8 +781,210 @@ OfxStatus meshEntry(const char* action, const void* handle, OfxPropertySetHandle
     return kOfxStatReplyDefault;
 }
 
+// ------------------------------------------------------------------ Picture In Picture's outline, Titles & Text's box
+struct PlaceState {
+    int part = -1;                      // held: 0..3 a corner (top left, top right, bottom left, bottom right), 4 the inside
+    double px = 0, py = 0;              // where the pen went down
+    double q[4][2] = {};                // the corners then
+    double lx = 0, ly = 0, scale = 1;   // Location (pixels) and Scale then
+};
+std::mutex gPlaceMutex;
+std::map<const void*, PlaceState> gPlaces;
+
+struct TextBox { std::string key; bool ok = false; double b[4] = {0, 0, 0, 0}; };
+std::map<const void*, TextBox> gTextBoxes;
+
+const char* const kPipCorner[4] = {"CornerTL", "CornerTR", "CornerBL", "CornerBR"};
+const double kUnitCorner[4][2] = {{0, 1}, {1, 1}, {0, 0}, {1, 0}};
+
+// The point of the picture that sits at Location: its middle in the OpenCL drawing (which takes no notice of Anchor Point), else the Anchor Point.
+void pipAnchor(const View& v, double& ax, double& ay)
+{
+    ax = ay = 0.5;
+    if (vegasUsesOpenCl("com.vegascreativesoftware:pictureinpicture")) return;
+    const int a = std::max(0, std::min(8, v.integer("Anchor", 4)));
+    ax = (a % 3) * 0.5;
+    ay = 1.0 - (a / 3) * 0.5;
+}
+
+// Where Picture In Picture puts the picture's corners (pixels from the bottom left), as its drawing does (vfxpipcrop.h, pipSetup).
+void pipCorners(const View& v, double q[4][2])
+{
+    const int mode = v.integer("KeepProportions", 0);
+    if (mode == 2) {
+        for (int k = 0; k < 4; ++k) {
+            q[k][0] = kUnitCorner[k][0];
+            q[k][1] = kUnitCorner[k][1];
+            v.point(kPipCorner[k], q[k][0], q[k][1]);
+            q[k][0] *= v.w;
+            q[k][1] *= v.h;
+        }
+        return;
+    }
+    double lx = 0.5, ly = 0.5, ax, ay;
+    v.point("Location", lx, ly);
+    pipAnchor(v, ax, ay);
+    const double sx = std::max(0.01, v.real("Scale", 0.5)), sy = mode == 0 ? sx : std::max(0.01, v.real("DistortionScaleY", 0.5));
+    const double t = v.real("Angle", 0) * kPi / 180.0, cs = rm::cos(t), sn = rm::sin(t);
+    const double shear = mode == 1 ? v.real("DistortionShear", 0) * (vegasUsesOpenCl("com.vegascreativesoftware:pictureinpicture") ? 1.0 : 0.5) : 0.0;
+    for (int k = 0; k < 4; ++k) {
+        const double a = (kUnitCorner[k][0] - ax) * v.w * sx, r = (kUnitCorner[k][1] - ay) * v.h * sy - shear * a;
+        q[k][0] = lx * v.w + cs * a + sn * r;
+        q[k][1] = ly * v.h - sn * a + cs * r;
+    }
+}
+
+// Whether a place is inside the outline (its corners in the order top left, top right, bottom left, bottom right).
+bool insideQuad(const double q[4][2], double x, double y)
+{
+    static const int order[4] = {0, 1, 3, 2};
+    bool in = false;
+    for (int i = 0, j = 3; i < 4; j = i++) {
+        const double *a = q[order[i]], *b = q[order[j]];
+        if ((a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) in = !in;
+    }
+    return in;
+}
+
+void drawPlace(GL& g, const View& v, const double q[4][2], bool corners)
+{
+    static const int order[4] = {0, 1, 3, 2};
+    g.Enable(kBlend);
+    g.BlendFunc(kSrcAlpha, kOneMinusSrcAlpha);
+    for (int pass = 0; pass < 2; ++pass) {
+        g.LineWidth(pass == 0 ? 3.f : 1.5f);
+        if (pass == 0) g.Color4f(0, 0, 0, 0.6f); else g.Color4f(1.f, 1.f, 0.6f, 1.f);
+        g.Begin(kLineLoop);
+        for (int k : order) g.Vertex2d(q[k][0], q[k][1]);
+        g.End();
+    }
+    if (!corners) return;
+    for (int k = 0; k < 4; ++k) {
+        g.Color4f(0, 0, 0, 0.6f);
+        square(g, q[k][0], q[k][1], 5.5 * v.psx, 5.5 * v.psy);
+        g.Color4f(1.f, 1.f, 0.6f, 1.f);
+        square(g, q[k][0], q[k][1], 4 * v.psx, 4 * v.psy);
+    }
+}
+
+// Titles & Text: the box around the text, a few pixels wide of it. Laid out again only when a setting other than Location changes.
+bool textCorners(const View& v, const void* handle, double q[4][2])
+{
+    std::string key = strfmt("%g %g", v.w, v.h);
+    for (const char* n : {"Text", "FontName"}) key += "|" + v.str(n);
+    for (const char* n : {"Scale", "FontSize", "Tracking", "LineSpacing", "OutlineWidth"}) key += strfmt("|%.6g", v.real(n, 0));
+    for (const char* n : {"Alignment", "Bold", "Italic"}) key += strfmt("|%d", v.integer(n, 0));
+    TextBox& t = gTextBoxes[handle];
+    if (t.key != key) {
+        t.key = key;
+        Ctx c;
+        c.params = v.set;
+        c.time = v.time;
+        c.frameW = (int)v.w;
+        c.frameH = (int)v.h;
+        t.ok = titlesBox(c, t.b);
+    }
+    double lx = 0.5, ly = 0.5;
+    if (!v.point("Location", lx, ly) || v.str("Text").empty()) return false;
+    const double none[4] = {-0.1, -0.05, 0.1, 0.05};       // (text that cannot be laid out here still gets something to drag)
+    const double* b = t.ok ? t.b : none;
+    for (int k = 0; k < 4; ++k) {
+        q[k][0] = (lx + (kUnitCorner[k][0] > 0 ? b[2] : b[0])) * v.w + (kUnitCorner[k][0] > 0 ? 6 : -6) * v.psx;
+        q[k][1] = (ly + (kUnitCorner[k][1] > 0 ? b[3] : b[1])) * v.h + (kUnitCorner[k][1] > 0 ? 6 : -6) * v.psy;
+    }
+    return true;
+}
+
+template <bool text>
+OfxStatus placeEntry(const char* action, const void* handle, OfxPropertySetHandle in, OfxPropertySetHandle /*out*/)
+{
+    if (!action) return kOfxStatReplyDefault;
+    try {
+        if (!std::strcmp(action, kOfxActionDescribe) || !std::strcmp(action, kOfxActionCreateInstance)) return kOfxStatOK;
+        std::lock_guard<std::mutex> lk(gPlaceMutex);
+        if (!std::strcmp(action, kOfxActionDestroyInstance)) {
+            gPlaces.erase(handle);
+            gTextBoxes.erase(handle);
+            return kOfxStatOK;
+        }
+        View v;
+        if (!makeView(in, v)) return kOfxStatReplyDefault;
+        const bool down = !std::strcmp(action, kOfxInteractActionPenDown);
+        if (down || !std::strcmp(action, kOfxInteractActionDraw)) {
+            double q[4][2];
+            if (text) { if (!textCorners(v, handle, q)) return kOfxStatReplyDefault; }
+            else pipCorners(v, q);
+            if (!down) {
+                GL& g = gl();
+                if (!g.ok) return kOfxStatReplyDefault;
+                drawPlace(g, v, q, !text);
+                return kOfxStatOK;
+            }
+            PlaceState st;
+            penPosition(v, in, st.px, st.py);
+            for (int k = 0; k < 4 && !text; ++k)
+                if (st.part < 0 && std::fabs(st.px - q[k][0]) / v.psx <= 10 && std::fabs(st.py - q[k][1]) / v.psy <= 10) st.part = k;
+            if (st.part < 0 && insideQuad(q, st.px, st.py)) st.part = 4;
+            if (st.part < 0) return kOfxStatReplyDefault;
+            std::memcpy(st.q, q, sizeof q);
+            st.lx = st.ly = 0.5;
+            v.point("Location", st.lx, st.ly);
+            st.lx *= v.w;
+            st.ly *= v.h;
+            st.scale = v.real("Scale", 0.5);
+            gPlaces[handle] = st;
+            return kOfxStatOK;
+        }
+        auto it = gPlaces.find(handle);
+        if (it == gPlaces.end() || it->second.part < 0) return kOfxStatReplyDefault;
+        const PlaceState& st = it->second;
+        if (!std::strcmp(action, kOfxInteractActionPenUp)) {
+            it->second.part = -1;
+            return kOfxStatOK;
+        }
+        if (std::strcmp(action, kOfxInteractActionPenMotion) != 0) return kOfxStatReplyDefault;
+        double x, y;
+        penPosition(v, in, x, y);
+        const double dx = x - st.px, dy = y - st.py;
+        const int mode = text ? 0 : v.integer("KeepProportions", 0);
+        if (mode == 2) {
+            for (int k = 0; k < 4; ++k)
+                if (st.part == 4 || st.part == k) v.setPoint(kPipCorner[k], (st.q[k][0] + dx) / v.w, (st.q[k][1] + dy) / v.h);
+            return kOfxStatOK;
+        }
+        if (st.part == 4) {
+            v.setPoint("Location", (st.lx + dx) / v.w, (st.ly + dy) / v.h);
+            return kOfxStatOK;
+        }
+        // a corner: the picture grows or shrinks around Location (which stays) until the corner is under the pen
+        const double ox = st.q[st.part][0] - st.lx, oy = st.q[st.part][1] - st.ly, nx = ox + dx, ny = oy + dy;
+        const double was = rm::hypot(ox, oy);
+        auto set = [&](const char* name, double s) {
+            if (OfxParamHandle p = v.handle(name)) v.par->paramSetValue(p, clampd(s, 0.1, 10));
+        };
+        if (was < 2 * v.psx) return kOfxStatOK;                 // (the corner is the anchor itself)
+        if (mode == 0) {
+            set("Scale", st.scale * std::max(0.0, (nx * ox + ny * oy) / (was * was)));
+            return kOfxStatOK;
+        }
+        double ax, ay;
+        pipAnchor(v, ax, ay);
+        const double t = v.real("Angle", 0) * kPi / 180.0, cs = rm::cos(t), sn = rm::sin(t);
+        const double shear = v.real("DistortionShear", 0) * (vegasUsesOpenCl("com.vegascreativesoftware:pictureinpicture") ? 1.0 : 0.5);
+        const double a = cs * nx - sn * ny, b = sn * nx + cs * ny + shear * a;
+        const double ux = (kUnitCorner[st.part][0] - ax) * v.w, uy = (kUnitCorner[st.part][1] - ay) * v.h;
+        if (std::fabs(ux) > 1e-6) set("Scale", a / ux);
+        if (std::fabs(uy) > 1e-6) set("DistortionScaleY", b / uy);
+        return kOfxStatOK;
+    } catch (...) {
+        return kOfxStatFailed;
+    }
+}
+
 }  // namespace
 
+OfxPluginEntryPoint* pictureInPictureOverlay() { return &placeEntry<false>; }
+OfxPluginEntryPoint* titlesOverlay() { return &placeEntry<true>; }
 OfxPluginEntryPoint* meshWarpOverlay() { return &meshEntry; }
 
 OfxPluginEntryPoint* maskOverlayPoint(const char* param)

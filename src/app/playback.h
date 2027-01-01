@@ -250,6 +250,9 @@ public:
     double renderScale() const { return lastScale_.load(); }
 
     QImage renderNow(double seconds);
+    // The frame as effect 'slotId' (of an event, a track or the video output) gets it, where it is in the finished image:
+    // rendered without it and what comes after it.
+    QImage renderBefore(double seconds, uint64_t slotId);
     static QImage blackFrame(const Project& p);
 
     // VEGAS's multicamera editing mode (Tools > Multicamera > Enable Multicamera Editing): the preview shows every take

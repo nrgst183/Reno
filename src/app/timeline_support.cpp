@@ -307,6 +307,110 @@ void TimelineWidget::Impl::shiftCompositeLevel(uint64_t trackId, int by, const c
     });
 }
 
+// Where tracks let go at height 'y' would go: before track 'to' (the number of tracks: after the last), and the line shown
+// there. A collapsed track group counts as one.
+bool TimelineWidget::Impl::dropTracksAt(double y, size_t& to, int& lineY) const
+{
+    if (rows.empty()) return false;
+    struct Unit { size_t first, last; int y0, y1; };
+    std::vector<Unit> units;
+    for (const GroupRow& g : groupRows)
+        if (collapsedGroups.count(g.group)) units.push_back({g.first, g.last, groupTop(g), groupTop(g) + g.h});
+    for (size_t k = 0; k < rows.size(); ++k)
+        if (rows[k].h > 0) units.push_back({k, k, rowTop(rows[k]), rowTop(rows[k]) + rows[k].h});
+    if (units.empty()) return false;
+    std::sort(units.begin(), units.end(), [](const Unit& a, const Unit& b) { return a.first < b.first; });
+    for (const Unit& u : units)
+        if (y < (u.y0 + u.y1) * 0.5) {
+            to = u.first;
+            lineY = u.y0;
+            return true;
+        }
+    to = units.back().last + 1;
+    lineY = units.back().y1;
+    return true;
+}
+
+void TimelineWidget::Impl::updateTrackMove(const QPointF& pos)
+{
+    if (!drag.started) {
+        if (std::fabs(pos.y() - drag.pressPos.y()) < 5.0) return;
+        drag.started = true;
+        drag.moveTracks = selectedTracks();
+        if (!drag.moveTracks.count(drag.hit.track)) drag.moveTracks = {drag.hit.track};
+        // a compositing parent's children go with it
+        int parent = -1;
+        for (const Track& t : app.project().tracks) {
+            if (t.type != TrackType::Video) continue;
+            const int level = std::max(0, t.compositeLevel);
+            if (parent >= 0 && level > parent) { drag.moveTracks.insert(t.id); continue; }
+            parent = drag.moveTracks.count(t.id) ? level : -1;
+        }
+        app.status(drag.moveTracks.size() > 1 ? "Move Tracks: let go where the line is (Esc cancels)." : "Move Track: let go where the line is (Esc cancels).");
+        q->update();
+    }
+    // held at the top or bottom of the list: the tracks scroll
+    if (pos.y() < kTopH + 10) setScrollY(scrollY - 10);
+    else if (pos.y() > lanesBottom() - 10) setScrollY(scrollY + 10);
+    const size_t was = drag.moveTo;
+    int line = 0;
+    if (dropTracksAt(pos.y(), drag.moveTo, line) && drag.moveTo != was) q->update();
+}
+
+void TimelineWidget::Impl::paintTrackMove(QPainter& p)
+{
+    if (drag.kind != Drag::TrackMove || !drag.started) return;
+    size_t to = 0;
+    int y = 0;
+    if (!dropTracksAt(drag.lastPos.y(), to, y)) return;
+    p.save();
+    p.setClipRect(QRect(0, kTopH - 1, lanesRight(), std::max(0, lanesBottom() - kTopH + 1)));
+    for (const Row& r : rows)
+        if (r.h > 0 && drag.moveTracks.count(r.id)) p.fillRect(QRect(0, rowTop(r), headerW, r.h), QColor(255, 255, 255, 28));
+    p.fillRect(QRect(0, std::max(y - 1, kTopH - 1), lanesRight(), 3), QColor(255, 200, 60));
+    p.restore();
+}
+
+void TimelineWidget::Impl::moveTracks(const std::set<uint64_t>& ids, size_t to)
+{
+    auto apply = [&](Project& p) {
+        std::vector<Track> moved, rest;
+        size_t at = 0;
+        for (size_t k = 0; k < p.tracks.size(); ++k) {
+            if (ids.count(p.tracks[k].id)) { moved.push_back(p.tracks[k]); continue; }
+            if (k < to) ++at;
+            rest.push_back(p.tracks[k]);
+        }
+        const uint64_t above = at > 0 ? rest[at - 1].trackGroup : 0, below = at < rest.size() ? rest[at].trackGroup : 0;
+        // among a track group's tracks they join it; a track taken away from the rest of its group leaves it
+        for (Track& t : moved) {
+            if (above && above == below) t.trackGroup = above;
+            else if (t.trackGroup && t.trackGroup != above && t.trackGroup != below &&
+                     std::any_of(rest.begin(), rest.end(), [&](const Track& o) { return o.trackGroup == t.trackGroup; }))
+                t.trackGroup = 0;
+        }
+        // put between a compositing parent and its children they become its children too (or they would take them over)
+        int level = 0, top = -1;
+        for (size_t k = at; k < rest.size(); ++k)
+            if (rest[k].type == TrackType::Video) { level = std::max(0, rest[k].compositeLevel); break; }
+        for (const Track& t : moved)
+            if (t.type == TrackType::Video) { top = std::max(0, t.compositeLevel); break; }
+        if (top >= 0 && level > top)
+            for (Track& t : moved)
+                if (t.type == TrackType::Video) t.compositeLevel = std::max(0, t.compositeLevel) + level - top;
+        rest.insert(rest.begin() + (std::ptrdiff_t)at, moved.begin(), moved.end());
+        p.tracks = rest;
+    };
+    Project after = app.project();
+    apply(after);
+    bool same = true;
+    for (size_t k = 0; k < after.tracks.size(); ++k) {
+        const Track &a = after.tracks[k], &b = app.project().tracks[k];
+        same = same && a.id == b.id && a.trackGroup == b.trackGroup && a.compositeLevel == b.compositeLevel;
+    }
+    if (!same) app.edit(ids.size() > 1 ? "Move Tracks" : "Move Track", apply);
+}
+
 // The compositing modes, the track's ticked: its own (Compositing Mode) or, for a parent, its group's (Parent Composite
 // Mode).
 void TimelineWidget::Impl::compositeModeMenu(QMenu& m, uint64_t trackId, bool parent)

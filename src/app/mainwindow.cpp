@@ -2906,6 +2906,12 @@ void MainWindow::buildDocks()
     setTabPosition(Qt::BottomDockWidgetArea, QTabWidget::South);
     // (each window is made as a child of its dock's page: one moved in from outside is styled again, with all its widgets)
     fxWindow_->onEffectShown = [this](uint64_t slotId, const FxTarget& t) { if (preview_) preview_->setOverlayEffect(slotId, t); };
+    fxWindow_->onPickPoint = [this](std::function<void(double, double)> fn) {
+        if (!preview_) return false;
+        const bool was = preview_->pickingPoint();
+        preview_->pickPoint(std::move(fn));
+        return was;
+    };
     QDockWidget* preview = dock("Video Preview", "dockPreview", [this](QWidget* parent) -> QWidget* {
         preview_ = new PreviewWidget(playback_.get(), parent);
         preview_->onOpenFx = [this](const FxTarget& t, uint64_t slot) { openFx(t, slot); };

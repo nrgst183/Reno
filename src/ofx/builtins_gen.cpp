@@ -2,6 +2,7 @@
 // Noise Texture, Test Pattern, Titles & Text). See builtins.h.
 #include "../core/rmath.h"
 #include "builtins_impl.h"
+#include "builtins_mask_internal.h"
 #include "builtins_more_internal.h"
 #include "vfxgen.h"
 #include "vkeffects.h"
@@ -1106,6 +1107,7 @@ TitleKind titleBuild(Ctx& c, TitlePrep& job)
     S.lineSpacing = c.d("LineSpacing");
     S.anchor = (int)clampd(c.i("Alignment"), 0, 8);
     c.xy("Location", S.locX, S.locY);
+    if (c.atRest) S.locX = S.locY = 0.5;
     S.outline = std::max(0.0, c.d("OutlineWidth"));
     const Color tc = c.color("TextColor"), oc = c.color("OutlineColor");
     S.fill[0] = cutByte(tc.r); S.fill[1] = cutByte(tc.g); S.fill[2] = cutByte(tc.b); S.fill[3] = cutByte(tc.a);
@@ -1143,6 +1145,7 @@ TitleKind titleBuild(Ctx& c, TitlePrep& job)
         if (item && item->usesPath) item.reset();      // (text along a path is not played: the older motion stands in)
         vfxtt::Rich R;
         if (item) S.anchor = 3 + S.anchor % 3;     // (an animation keeps its text in the middle of its row: the picture of the capture; the column is the setting's)
+        if (c.atRest) item.reset();
         if ((item || mixed) && vfxtt::placeRich(S, fmt, W, H, R) && R.glyphs.size() <= 3000) {
             vfxta::State st;
             if (item) {
@@ -1195,7 +1198,7 @@ TitleKind titleBuild(Ctx& c, TitlePrep& job)
     const int pick = c.i("collection");
     // (VEGAS's own pictures with the Animation list set to any entry are the plain still text, so the list picks nothing here; only the hidden AnimationName plays.)
     (void)pick;
-    anim = c.s("AnimationName");
+    if (!c.atRest) anim = c.s("AnimationName");
     const double secs = c.fps > 0 ? c.time / c.fps : c.time / 30.0;
     vfxtt::Move mv;
     TextMotion mo;
@@ -1242,6 +1245,36 @@ void titleApply(Ctx& c, TitlePrep& j)
             d[2] = s[0] / 255.f * op + d[2] * ia;
             d[3] = a + d[3] * ia;
         }
+}
+
+// Where the text is around its Location, for the box to drag it by: left, bottom, right, top as fractions of the frame from
+// Location (y up), its animation aside. False: no text, or no way to lay it out here.
+bool titlesBoxImpl(Ctx& c, double box[4])
+{
+    c.atRest = true;
+    TitlePrep job;
+    const TitleKind kind = titleBuild(c, job);
+    c.atRest = false;
+    const int W = c.frameW, H = c.frameH;
+    if (kind != TitleLayer || W <= 0 || H <= 0 || job.L.px.size() < (size_t)W * H * 4) return false;
+    int x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (int y = 0; y < H; ++y) {
+        const uint8_t* s = &job.L.px[(size_t)y * W * 4];
+        int a = 0, b = W - 1;
+        while (a < W && !s[a * 4 + 3]) ++a;
+        if (a == W) continue;
+        while (!s[b * 4 + 3]) --b;
+        x0 = std::min(x0, a);
+        x1 = std::max(x1, b);
+        y0 = std::min(y0, y);
+        y1 = y;
+    }
+    if (x1 < 0) return false;
+    box[0] = (double)x0 / W - 0.5;
+    box[1] = 0.5 - (double)(y1 + 1) / H;
+    box[2] = (double)(x1 + 1) / W - 0.5;
+    box[3] = 0.5 - (double)y0 / H;
+    return true;
 }
 
 void titlesAndText(Ctx& c)
@@ -1697,6 +1730,7 @@ bool creditRollGpuImpl(Ctx& c, CreditGpu& g)
 }  // namespace
 
 bool titlesAndTextGpu(Ctx& c, TitleGpu& g) { return titlesAndTextGpuImpl(c, g); }
+bool titlesBox(Ctx& c, double box[4]) { return titlesBoxImpl(c, box); }
 bool creditRollGpu(Ctx& c, CreditGpu& g) { return creditRollGpuImpl(c, g); }
 // Color Gradient's numbers for the Vulkan plan (vkfx2.cpp): the shape and the stops (position, r, g, b, a each) as doubles.
 void colorGradientGpu(Ctx& c, ColorGradientGpu& o)
@@ -1882,6 +1916,7 @@ void addGenerators(std::vector<Def>& out)
             if (p.name == "ShadowOffsetX" || p.name == "ShadowOffsetY") { p.dmin = -0.2; p.dmax = 0.2; }
         }
         d.render = titlesAndText;
+        d.overlay = titlesOverlay();
         out.push_back(d);
     }
 }

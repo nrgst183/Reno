@@ -24,6 +24,9 @@ public:
     void setEffectBeforePanCrop(uint64_t slotId, bool before);
     // The OpenFX effect whose controls are showing changed (slotId 0: none), for its on-screen controls over the Video Preview.
     std::function<void(uint64_t slotId, const FxTarget& target)> onEffectShown;
+    // An effect wants a place in the picture (White Balance's Select neutral color): the next click in the Video Preview goes
+    // to 'fn' (fractions of the image from the top left); an empty one takes the wish back. Returns whether a click was already being waited for.
+    std::function<bool(std::function<void(double x, double y)> fn)> onPickPoint;
     // A built-in effect's button (Color Grading panel's) was pressed: its own panel is wanted.
     std::function<void(uint64_t slotId, const FxTarget& target)> onOpenBuiltin;
 
